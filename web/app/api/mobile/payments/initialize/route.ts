@@ -1,7 +1,6 @@
 import { isDatabaseConfigured } from "@/lib/db";
 import {
   createPendingMobilePayment,
-  failMobilePayment,
   getPassengerBookingForPayment,
 } from "@/lib/db/public";
 import {
@@ -9,20 +8,14 @@ import {
   getPassengerSession,
 } from "@/lib/passenger-auth";
 import {
-  initializePaystackTransaction,
-  isPaystackConfigured,
-} from "@/lib/payments/paystack";
+  CHECKOUT_LINK_TTL_MS,
+  getPayFastConfig,
+  payFastPublicOrigin,
+  signCheckoutLink,
+} from "@/lib/payments/payfast";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function callbackUrl() {
-  const configured = process.env.PAYSTACK_CALLBACK_URL?.trim();
-  if (configured) return configured;
-
-  const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
-  return site ? `${site}/payment/callback` : "";
-}
 
 export async function POST(request: Request) {
   const auth = await getPassengerSession(getMobileSessionCookie(request));
@@ -42,8 +35,12 @@ export async function POST(request: Request) {
     return Response.json({ error: "Database is not configured" }, { status: 503 });
   }
 
-  if (!isPaystackConfigured()) {
-    return Response.json({ error: "Paystack is not configured" }, { status: 503 });
+  const config = getPayFastConfig();
+  if (!config) {
+    return Response.json(
+      { error: "Payments are not available right now. Please try again later." },
+      { status: 503 }
+    );
   }
 
   const body = await request.json().catch(() => null);
@@ -64,21 +61,13 @@ export async function POST(request: Request) {
   }
 
   if (booking.paymentStatus === "Paid") {
-    return Response.json({ error: "Booking is already paid" }, { status: 409 });
+    return Response.json({ error: "This booking is already paid." }, { status: 409 });
   }
 
   if (booking.status === "Cancelled" || booking.status === "Completed") {
     return Response.json(
-      { error: "This booking cannot be paid in its current state" },
+      { error: "This booking can no longer be paid." },
       { status: 409 }
-    );
-  }
-
-  const callback = callbackUrl();
-  if (!callback) {
-    return Response.json(
-      { error: "PAYSTACK_CALLBACK_URL is not configured" },
-      { status: 503 }
     );
   }
 
@@ -94,40 +83,31 @@ export async function POST(request: Request) {
       reference,
       amountCents: booking.amountCents,
     });
-    const paystack = await initializePaystackTransaction({
-      email: booking.passenger.email,
-      amountCents: booking.amountCents,
-      reference,
-      callbackUrl: callback,
-      bookingId: booking.id,
-      tripId: booking.trip.id,
-    });
-
-    return Response.json({
-      payment: {
-        reference,
-        amount: booking.amount,
-        amountCents: booking.amountCents,
-        authorizationUrl: paystack.data.authorization_url,
-        accessCode: paystack.data.access_code,
-        status: "Pending",
-      },
-    });
   } catch (error) {
     if (error instanceof Error && error.message === "BOOKING_CLOSED") {
-      return Response.json({ error: "This booking is already paid or closed. Refresh your trips." }, { status: 409 });
+      return Response.json(
+        { error: "This booking is already paid or closed. Refresh your trips." },
+        { status: 409 }
+      );
     }
-    await failMobilePayment(reference);
-    console.error("Paystack initialization failed", error);
-
-    return Response.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to initialize payment",
-      },
-      { status: 502 }
-    );
+    console.error("PayFast checkout could not be created", error);
+    return Response.json({ error: "Unable to start checkout" }, { status: 500 });
   }
+
+  const expiresAt = Date.now() + CHECKOUT_LINK_TTL_MS;
+  const checkoutUrl = new URL("/payment/checkout", payFastPublicOrigin());
+  checkoutUrl.searchParams.set("reference", reference);
+  checkoutUrl.searchParams.set("expires", String(expiresAt));
+  checkoutUrl.searchParams.set("token", signCheckoutLink(config, reference, expiresAt));
+
+  return Response.json({
+    payment: {
+      reference,
+      amount: booking.amount,
+      amountCents: booking.amountCents,
+      checkoutUrl: checkoutUrl.toString(),
+      provider: "PayFast",
+      status: "Pending",
+    },
+  });
 }

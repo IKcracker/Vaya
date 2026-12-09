@@ -170,7 +170,6 @@ export default function TripProgressScreen() {
       liveLocation={trip.liveLocation}
       footer={
         <>
-          {" "}
           {trip.tripStatus === "Completed" ? (
             <Pressable
               accessibilityRole="button"
@@ -203,7 +202,6 @@ export default function TripProgressScreen() {
         </>
       }
     >
-      {" "}
       <View
         style={[
           styles.liveStrip,
@@ -415,7 +413,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarImage: { width: "100%", height: "100%" },
+  avatarImage: { width: "100%" as const, height: "100%" as const },
   avatarText: {
     color: "#1765F3",
     fontSize: 14,

@@ -7,6 +7,7 @@ import { homeStyles as styles } from "@/constants/home-styles";
 import { AppIcon } from "./app-icon";
 import { BrandMark } from "./brand-mark";
 import { journeyImage } from "./journey-hero";
+import { describeBooking } from "@/lib/trip-state";
 
 type Destination = "/notifications" | "/profile" | "/auth" | "/trips" | "/messages" | "/explore";
 type ContentState = "loading" | "error" | "empty" | "ready";
@@ -115,17 +116,18 @@ export function PassengerHome({ signedIn, authLoading, name, departureCity, avat
 }
 
 export function PassengerJourneyCard({ trip, onPress }: { trip: PassengerTrip; onPress: () => void }) {
-  const paid = trip.paymentStatus === "Paid";
+  const state = describeBooking(trip);
+  const due = state.tone === "warning";
   return <View style={styles.bookingCard}>
-    <View style={styles.rideTop}><View style={styles.bookingEyebrow}><AppIcon name="ticket" color="#9FC3FF" size={17} /><Text style={styles.bookingLabel}>YOUR TICKET</Text></View><Text style={styles.bookingStatus}>{trip.tripStatus}</Text></View>
+    <View style={styles.rideTop}><View style={styles.bookingEyebrow}><AppIcon name="ticket" color="#9FC3FF" size={17} /><Text style={styles.bookingLabel}>{due ? "RESERVED" : "YOUR TICKET"}</Text></View><Text style={[styles.bookingStatus, due && styles.bookingStatusDue]}>{state.label}</Text></View>
     <Text style={styles.bookingRoute}>{trip.route}</Text>
     <View style={styles.bookingDateRow}><AppIcon name="clock" color="#AFCBFA" size={16} /><Text style={styles.bookingDate}>{formatTripDate(trip.departureAt)}</Text></View>
     <View style={styles.bookingBottom}>
       <View style={styles.driverAvatar}><Text style={styles.driverInitials}>{initials(trip.driver)}</Text></View>
-      <View style={styles.accountCopy}><Text style={styles.driverName}>{trip.driver}</Text><Text style={styles.bookingMeta}>{trip.seats} {trip.seats === 1 ? "seat" : "seats"} · {trip.paymentStatus}</Text></View>
-      <View style={styles.bookingAmount}><Text style={styles.bookingTotal}>{trip.amount}</Text><Text style={styles.bookingMeta}>Total</Text></View>
+      <View style={styles.accountCopy}><Text style={styles.driverName}>{trip.driver}</Text><Text style={styles.bookingMeta}>{trip.seats} {trip.seats === 1 ? "seat" : "seats"}{due ? " · Pay to confirm your seats" : ""}</Text></View>
+      <View style={styles.bookingAmount}><Text style={styles.bookingTotal}>{trip.amount}</Text><Text style={styles.bookingMeta}>{due ? "Due" : "Paid"}</Text></View>
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={`${paid ? "Follow your trip" : "Continue payment"}: ${trip.route}`} onPress={onPress} style={({ pressed }) => [styles.bookingAction, pressed && styles.pressed]}><Text style={styles.bookingActionText}>{paid ? "Follow your trip" : "Continue payment"}</Text><AppIcon name="arrow" color="#FFFFFF" size={20} /></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${state.action}: ${trip.route}`} onPress={onPress} style={({ pressed }) => [styles.bookingAction, pressed && styles.pressed]}><Text style={styles.bookingActionText}>{state.action}</Text><AppIcon name="arrow" color="#FFFFFF" size={20} /></Pressable>
   </View>;
 }
 

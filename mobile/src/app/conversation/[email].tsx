@@ -1,6 +1,6 @@
 import { RetryButton } from "@/components/retry-button";
 import { Design } from "@/constants/design";
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, type ComponentRef } from "react";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
@@ -45,7 +45,7 @@ export default function ConversationScreen() {
   const recipientEmail = typeof params.email === "string" ? params.email : "";
   const [name, setName] = useState(recipientEmail);
   const [route, setRoute] = useState("");
-  const list = useRef<ScrollView>(null);
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
   const nearBottom = useRef(true);
   const [messages, setMessages] = useState<MobileMessage[]>([]);
   const [body, setBody] = useState("");

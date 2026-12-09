@@ -27,7 +27,7 @@ entry from the wrong project directory. Stop that Metro server with Ctrl+C,
 restart using one of the commands above, and open the new QR code or web URL.
 The mobile app uses `expo-router/entry`; its screens are in `mobile/src/app/`.
 
-Set `EXPO_PUBLIC_API_URL` in `mobile/.env` to the backend origin, without `/api`. The current deployed backend is `https://vaya-wego.vercel.app`. For Expo Web, the backend must allow the exact browser origin in `MOBILE_WEB_ORIGINS`. The root README covers backend Auth, database and Paystack configuration.
+Set `EXPO_PUBLIC_API_URL` in `mobile/.env` to the backend origin, without `/api`. The current deployed backend is `https://vaya-wego.vercel.app`. For Expo Web, the backend must allow the exact browser origin in `MOBILE_WEB_ORIGINS`. The root README covers backend Auth, database and PayFast configuration.
 
 Install SDK dependencies with `npx expo install <package>` from `mobile/`. Keep the root React, Expo Router and native navigation/animation dependency versions aligned with the mobile workspace so hoisted router dependencies use the same runtime. The web workspace retains its own React version.
 
@@ -42,7 +42,7 @@ The locally bundled hero image is `assets/images/journey-hero.png`, generated wi
 1. Search a departure city, destination, date and seat count.
 2. Open a ride and review its route, driver, departure and availability.
 3. Sign in and review the fare per seat and total before reserving. The backend rechecks availability, departure and the quoted fare.
-4. Pay through hosted Paystack checkout. The server confirms payment; closing checkout does not confirm a booking.
+4. Pay through hosted PayFast checkout. The booking is confirmed only after PayFast notifies the server; closing checkout does not confirm a booking.
 5. Return to **My Trips** to resume payment, follow an active journey or review a completed ride. Active journeys remain visible after their scheduled departure.
 6. Release an unpaid reservation before checkout starts. Once a payment attempt exists, use support for cancellation or refund assistance. Release operations are atomic and safe to retry.
 
@@ -72,6 +72,6 @@ npx expo export --platform all
 npx eas-cli@latest build --profile preview --platform android
 ```
 
-Before release, test on physical devices: sign-in restoration, verification uploads, trip publishing, two-account booking and messaging, Paystack test checkout, seat release, background location, and trip completion/cancellation. Native bundle export validates compilation; it does not replace signed builds or device testing.
+Before release, test on physical devices: sign-in restoration, verification uploads, trip publishing, two-account booking and messaging, PayFast sandbox checkout, seat release, background location, and trip completion/cancellation. Native bundle export validates compilation; it does not replace signed builds or device testing.
 
 Refunds and payouts require operational/payment-provider handling. Unpaid reservations do not expire automatically. Local on-demand dispatch is outside the scheduled-trip launch scope.

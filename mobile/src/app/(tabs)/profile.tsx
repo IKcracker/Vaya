@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: "#416391"
   },
-  avatarImage: { width: "100%", height: "100%" },
+  avatarImage: { width: "100%" as const, height: "100%" as const },
   avatarText: {
     color: "#FFFFFF",
     fontSize: 32,
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
   },
   member: {
     color: "#91ABD1",
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 6,
     flexShrink: 1
   },

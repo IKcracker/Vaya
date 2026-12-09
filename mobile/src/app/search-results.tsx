@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
   },
   headerMeta: {
     color: "#AFC5E9",
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 8,
     lineHeight: 18
   },
@@ -660,7 +660,7 @@ const styles = StyleSheet.create({
   stop: { paddingBottom: 14 },
   stopLabel: {
     color: MUTED,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "600",
     letterSpacing: 1,
     marginBottom: 4,
@@ -683,7 +683,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
-  avatarImage: { width: "100%", height: "100%" },
+  avatarImage: { width: "100%" as const, height: "100%" as const },
   avatarText: { color: GREEN_DARK, fontSize: 20, fontWeight: "600" },
   name: { color: TEXT, fontSize: 15, fontWeight: "600" },
   verification: {

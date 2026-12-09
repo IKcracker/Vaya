@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  photoImage: { width: "100%", height: "100%" },
+  photoImage: { width: "100%" as const, height: "100%" as const },
   photoInitials: {
     color: BLUE,
     fontSize: 21,

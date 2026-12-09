@@ -417,7 +417,6 @@ export default function DriverTripScreen() {
         </Pressable>
       }
     >
-      {" "}
       <View style={styles.hero}>
         <View style={styles.statusBadge}>
           <Text style={styles.statusText}>{trip.status}</Text>

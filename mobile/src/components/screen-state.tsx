@@ -33,10 +33,10 @@ const styles = StyleSheet.create({
   icon: { width: 88, height: 88, backgroundColor: Design.color.primary, borderRadius: 28, alignItems: "center", justifyContent: "center", transform: [{ rotate: "-8deg" }], boxShadow: Design.shadow.button },
   pin: { position: "absolute", width: 40, height: 40, borderRadius: 14, backgroundColor: "#FFFFFF", right: 8, top: 28, alignItems: "center", justifyContent: "center", boxShadow: Design.shadow.card },
   dot: { position: "absolute", width: 13, height: 13, borderRadius: 7, backgroundColor: Design.color.accent, left: 21, bottom: 26 },
-  eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 1.8, color: Design.color.primary, marginBottom: 12 },
+  eyebrow: { fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: Design.color.primary, marginBottom: 12 },
   title: { fontSize: 30, lineHeight: 36, fontWeight: "800", letterSpacing: -0.9, color: Design.color.navy, textAlign: "center" },
   description: { color: Design.color.muted, fontSize: 14, lineHeight: 22, textAlign: "center", marginTop: 14, maxWidth: 310 },
   button: { marginTop: 28, minHeight: 56, width: "100%", borderRadius: 17, backgroundColor: Design.color.primary, flexDirection: "row", gap: 12, alignItems: "center", justifyContent: "center", boxShadow: Design.shadow.button },
   buttonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-  footer: { marginTop: 24, color: "#8B98AC", fontSize: 11 },
+  footer: { marginTop: 24, color: Design.color.muted, fontSize: 12 },
 });

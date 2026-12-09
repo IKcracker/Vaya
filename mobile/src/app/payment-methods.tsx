@@ -71,8 +71,8 @@ export default function PaymentMethodsScreen() {
         <View style={styles.notice}>
           <Text style={styles.noticeTitle}>Secure checkout</Text>
           <Text style={styles.noticeText}>
-            Vaya uses Paystack for payment processing. Saved card numbers are
-            not stored in the Vaya database.
+            Vaya uses PayFast for payment processing. You pay on PayFast&apos;s
+            secure page, and card details are never stored by Vaya.
           </Text>
         </View>
         {loading ? (
@@ -95,9 +95,9 @@ export default function PaymentMethodsScreen() {
                   <Text style={styles.brandText}>P</Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.number}>Paystack</Text>
+                  <Text style={styles.number}>PayFast</Text>
                   <Text style={styles.meta}>
-                    Secure card and supported payment checkout
+                    Card, Instant EFT and other South African methods
                   </Text>
                 </View>
                 <View style={styles.defaultBadge}>

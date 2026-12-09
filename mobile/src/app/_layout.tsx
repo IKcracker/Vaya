@@ -93,7 +93,7 @@ function StartupRoute() {
               Unable to restore your account
             </Text>
             <Text style={startupStyles.copy}>{restorationError}</Text>
-            <RetryButton onPress={retryRestore} />
+            <RetryButton onPress={retryRestore} center />
           </>
         )}
       </View>

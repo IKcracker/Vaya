@@ -48,11 +48,22 @@ export default function AppTabs() {
   );
 }
 
-function TabButton({ children, isFocused, icon, ...props }: TabTriggerSlotProps & { icon: AppIconName }) {
+type TabButtonProps = Omit<TabTriggerSlotProps, "ref"> & {
+  icon: AppIconName;
+};
+
+function TabButton({
+  children,
+  isFocused,
+  icon,
+  onPress,
+  ...props
+}: TabButtonProps) {
   const { mode } = useTravelMode();
   return (
     <Pressable
       {...props}
+      onPress={onPress ?? undefined}
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
       style={({ pressed }) => [
@@ -107,7 +118,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   active: { backgroundColor: Design.color.primarySoft },
-  label: { fontSize: 10, fontWeight: "600", color: Design.color.muted },
+  label: { fontSize: 12, fontWeight: "600", color: Design.color.muted },
   activeLabel: { color: Design.color.primary, fontWeight: "600" },
   pressed: { opacity: 0.65 },
 });

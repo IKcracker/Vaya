@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
   },
   driverRole: { backgroundColor: Design.color.text },
   roleText: {
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 0.8,
     fontWeight: "700",
     color: Design.color.text,
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: Design.color.border,
   },
-  expand: { fontSize: 11, fontWeight: "600", color: Design.color.muted },
+  expand: { fontSize: 12, fontWeight: "600", color: Design.color.muted },
   summary: { paddingVertical: 8 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   title: {
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
     backgroundColor: Design.color.primarySoft
   },
   driverBadge: { backgroundColor: Design.color.text },
-  badgeText: { fontSize: 11, fontWeight: "600", color: Design.color.primary },
+  badgeText: { fontSize: 12, fontWeight: "600", color: Design.color.primary },
   driverBadgeText: { color: "#FFFFFF" },
   details: { flex: 1 },
   detailContent: { paddingBottom: 16 },

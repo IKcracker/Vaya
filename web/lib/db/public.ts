@@ -725,7 +725,7 @@ export async function createPendingMobilePayment(input: {
         publicId: input.reference,
         bookingId: input.bookingDatabaseId,
         amountCents: input.amountCents,
-        method: "Paystack",
+        method: "PayFast",
         status: "Pending",
       })
       .returning();
@@ -758,8 +758,13 @@ export async function getMobilePayment(reference: string) {
       bookingPublicId: bookings.publicId,
       bookingStatus: bookings.status,
       paymentStatus: bookings.paymentStatus,
+      seats: bookings.seats,
+      passengerName: passengers.name,
       passengerEmail: passengers.email,
       tripPublicId: trips.publicId,
+      fromCity: trips.fromCity,
+      toCity: trips.toCity,
+      departureAt: trips.departureAt,
     })
     .from(payments)
     .innerJoin(bookings, eq(payments.bookingId, bookings.id))
@@ -771,7 +776,10 @@ export async function getMobilePayment(reference: string) {
   return row ?? null;
 }
 
-export async function settleMobilePayment(reference: string) {
+export async function settleMobilePayment(
+  reference: string,
+  provider?: { name: string; transactionId?: string }
+) {
   return withDbTransaction(async (tx) => {
     const [payment] = await tx
       .update(payments)
@@ -780,6 +788,15 @@ export async function settleMobilePayment(reference: string) {
       .returning();
 
     if (!payment) return null;
+
+    const [before] = await tx
+      .select({ paymentStatus: bookings.paymentStatus })
+      .from(bookings)
+      .where(eq(bookings.id, payment.bookingId))
+      .for("update");
+    // Another checkout attempt for this booking was already paid. The money
+    // was received, so this attempt is settled too, but an admin must refund it.
+    const duplicate = before?.paymentStatus === "Paid";
 
     const [booking] = await tx
       .update(bookings)
@@ -792,18 +809,21 @@ export async function settleMobilePayment(reference: string) {
       .returning();
 
     await tx.insert(activityLogs).values({
-      eventType: "payment_settled",
-      title: "Payment settled",
+      eventType: duplicate ? "payment_duplicate" : "payment_settled",
+      title: duplicate ? "Duplicate payment needs refund" : "Payment settled",
       detail: `${payment.publicId} · ${money(payment.amountCents)}`,
       metadata: {
         paymentId: payment.id,
         payment: payment.publicId,
         bookingId: payment.bookingId,
         booking: booking?.publicId,
+        ...(provider
+          ? { provider: provider.name, providerTransactionId: provider.transactionId }
+          : {}),
       },
     });
 
-    return { payment, booking };
+    return { payment, booking, duplicate };
   });
 }
 

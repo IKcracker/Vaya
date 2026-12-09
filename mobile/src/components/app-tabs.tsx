@@ -18,7 +18,7 @@ export default function AppTabs() {
       indicatorColor={Design.color.primarySoft}
       tintColor={driving ? "#FFFFFF" : Design.color.primary}
       labelStyle={{
-        default: { color: driving ? "#A5B8D9" : "#64748B" },
+        default: { color: driving ? "#A5B8D9" : Design.color.muted },
         selected: { color: driving ? "#FFFFFF" : "#1765F3", fontWeight: "700" },
       }}
     >

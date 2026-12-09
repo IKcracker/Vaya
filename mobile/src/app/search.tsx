@@ -1,6 +1,11 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useRef, useState, type ComponentProps } from "react";
+import {
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+} from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -64,7 +69,7 @@ export default function SearchScreen() {
     passengers?: string;
   }>();
   const { passenger } = usePassengerAuth();
-  const destination = useRef<TextInput>(null);
+  const destination = useRef<ComponentRef<typeof TextInput>>(null);
   const [from, setFrom] = useState(
     typeof params.from === "string" ? params.from : (passenger?.city ?? ""),
   );
@@ -507,7 +512,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     color: C.primary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     letterSpacing: 1.8,
   },
@@ -693,7 +698,7 @@ const styles = StyleSheet.create({
     backgroundColor: "white",
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
-    maxHeight: "90%",
+    maxHeight: "90%" as const,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",

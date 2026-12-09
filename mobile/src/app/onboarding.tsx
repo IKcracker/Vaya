@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Design.color.background },
   page: { ...Design.page, flexGrow: 1, paddingTop: 20, paddingBottom: 24 },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 22 },
-  topLabel: { fontSize: 9, fontWeight: "800", letterSpacing: 1.2, color: Design.color.muted },
+  topLabel: { fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: Design.color.muted },
   brand: {
     fontSize: 30,
     fontWeight: "700",
@@ -114,7 +114,7 @@ const styles = StyleSheet.create({
   },
   intro: { marginTop: 26, marginBottom: 18 },
   eyebrow: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "600",
     letterSpacing: 1.4,
     color: Design.color.primary,

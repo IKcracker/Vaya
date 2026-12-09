@@ -37,7 +37,7 @@ const topics = [
   },
   {
     title: "Payments & Earnings",
-    body: "Passenger payments are processed through Paystack. Driver earnings are calculated from settled payments on completed bookings.",
+    body: "Passenger payments are processed securely by PayFast. A booking is confirmed once PayFast confirms the payment, usually within a minute. Driver earnings are calculated from settled payments on completed bookings.",
   },
   {
     title: "Safety & Reporting",

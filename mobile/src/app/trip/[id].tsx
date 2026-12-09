@@ -209,7 +209,6 @@ export default function TripDetailScreen() {
         )
       }
     >
-      {" "}
       <View style={styles.routeCard}>
         <View style={styles.routeTop}>
           <View>
@@ -445,7 +444,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarImage: { width: "100%", height: "100%" },
+  avatarImage: { width: "100%" as const, height: "100%" as const },
   avatarText: {
     color: GREEN_DARK,
     fontSize: 14,

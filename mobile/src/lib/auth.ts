@@ -515,8 +515,9 @@ export async function initializePassengerPayment(
       reference: string;
       amount: string;
       amountCents: number;
-      authorizationUrl: string;
-      accessCode: string;
+      /** Backend page that forwards the passenger to PayFast's hosted checkout. */
+      checkoutUrl: string;
+      provider: 'PayFast';
       status: string;
     };
   }>(
@@ -538,8 +539,10 @@ export async function verifyPassengerPayment(
   return request<{
     payment: {
       reference: string;
+      /** Pending until PayFast's notification arrives, then Settled or Failed. */
       status: string;
       bookingId: string;
+      bookingPaid: boolean;
     };
   }>(
     `/api/mobile/payments/verify?${params.toString()}`,

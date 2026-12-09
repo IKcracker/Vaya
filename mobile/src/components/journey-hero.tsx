@@ -29,11 +29,11 @@ const styles = StyleSheet.create({
   copy: { padding: 24, flex: 1, justifyContent: "center", paddingBottom: 45 },
   eyebrowRow: { flexDirection: "row", gap: 7, alignItems: "center", marginBottom: 12 },
   signal: { width: 6, height: 6, borderRadius: 3, backgroundColor: Design.color.accent },
-  eyebrow: { color: "#D6E5FF", fontSize: 10, fontWeight: "700", letterSpacing: 1.7 },
+  eyebrow: { color: "#D6E5FF", fontSize: 12, fontWeight: "700", letterSpacing: 1.2 },
   title: { color: "#FFFFFF", fontSize: 35, fontWeight: "800", lineHeight: 39, letterSpacing: -1.2, maxWidth: 340 },
   compactTitle: { fontSize: 30, lineHeight: 35 },
   smallTitle: { fontSize: 27, lineHeight: 32, letterSpacing: -0.8 },
   subtitle: { color: "#D6E3F8", fontSize: 13, lineHeight: 20, maxWidth: 260, marginTop: 12 },
   routeTag: { position: "absolute", bottom: 18, right: 18, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 9, backgroundColor: "rgba(7, 25, 57, 0.5)", flexDirection: "row", alignItems: "center", gap: 6 },
-  routeText: { color: "#FFFFFF", fontSize: 8, fontWeight: "700", letterSpacing: 1.2 },
+  routeText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", letterSpacing: 1.2 },
 });

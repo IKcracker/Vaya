@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { createAuthenticatedBooking } from "@/lib/auth";
 import { getTrip, PublicTrip } from "@/lib/api";
 import { parseSeatCount } from "@/lib/trip-state";
+import { formatRand } from "@/lib/money";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 const GREEN = Design.color.primary;
@@ -68,9 +69,7 @@ export default function BookingScreen() {
   const available = Boolean(trip && seats !== null && trip.availableSeats >= seats &&
     ["Scheduled", "On schedule", "Boarding", "Full"].includes(trip.status) &&
     new Date(trip.departureAt).getTime() > now);
-  const total = trip && seats !== null ? new Intl.NumberFormat("en-ZA", {
-    style: "currency", currency: "ZAR",
-  }).format(trip.fareCents * seats / 100) : "—";
+  const total = trip && seats !== null ? formatRand(trip.fareCents * seats) : "—";
 
   async function confirmBooking() {
     if (

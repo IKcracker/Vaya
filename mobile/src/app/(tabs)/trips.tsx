@@ -18,7 +18,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { fetchPassengerTrips, PassengerTrip } from "@/lib/auth";
 import { API_URL } from "@/lib/api";
-import { isUpcomingBooking } from "@/lib/trip-state";
+import { describeBooking, isUpcomingBooking } from "@/lib/trip-state";
+import { toneStyles } from "@/constants/tone";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 const GREEN = Design.color.primary;
@@ -165,37 +166,32 @@ function PassengerTripsScreen() {
           </View>
         ) : data.length ? (
           <View style={styles.list}>
-            {data.map((trip, index) => (
+            {data.map((trip, index) => {
+              const state = describeBooking(trip);
+              const due = state.tone === "warning";
+              return (
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={`${trip.route}, ${state.label}. ${state.action}`}
                 key={trip.id}
                 onPress={() =>
-                  tab === "upcoming" && trip.paymentStatus !== "Paid"
-                    ? router.push({
-                        pathname: "/payment/[id]",
-                        params: { id: trip.id },
-                      })
-                    : trip.bookingStatus !== "Cancelled" && trip.paymentStatus === "Paid" && !["Cancelled", "Completed"].includes(trip.tripStatus)
-                      ? router.push({
-                          pathname: "/trip-progress/[id]",
-                          params: { id: trip.tripId },
-                        })
-                      : trip.bookingStatus !== "Cancelled" && trip.paymentStatus === "Paid" && trip.tripStatus === "Completed"
-                        ? router.push({
-                            pathname: "/trip-completed/[id]",
-                            params: { id: trip.tripId },
-                          })
-                        : router.push({ pathname: "/payment/[id]", params: { id: trip.id } })
+                  state.target === "progress"
+                    ? router.push({ pathname: "/trip-progress/[id]", params: { id: trip.tripId } })
+                    : state.target === "completed"
+                      ? router.push({ pathname: "/trip-completed/[id]", params: { id: trip.tripId } })
+                      : router.push({ pathname: "/payment/[id]", params: { id: trip.id } })
                 }
-                style={[
+                style={({ pressed }) => [
                   styles.card,
+                  due && styles.cardDue,
                   index < data.length - 1 && styles.cardSpace,
+                  pressed && styles.pressed,
                 ]}
               >
                 <View style={styles.topRow}>
-                  <View style={styles.status}>
-                    <Text style={styles.statusText}>
-                      {tab === "upcoming" ? "Upcoming" : trip.bookingStatus}
+                  <View style={[styles.status, toneStyles[state.tone].badge]}>
+                    <Text style={[styles.statusText, toneStyles[state.tone].text]}>
+                      {state.label}
                     </Text>
                   </View>
                   <Text style={styles.date}>
@@ -228,12 +224,21 @@ function PassengerTripsScreen() {
                   </View>
                   <Text style={styles.amount}>{trip.amount}</Text>
                 </View>
-                <View style={styles.footer}>
-                  <Text style={styles.payment}>{trip.paymentStatus}</Text>
-                  <Text style={styles.view}>View trip ›</Text>
-                </View>
+                {due ? (
+                  <View style={styles.payButton}>
+                    <Text style={styles.payButtonText}>{state.action}</Text>
+                  </View>
+                ) : (
+                  <View style={styles.footer}>
+                    <Text style={styles.payment}>
+                      {trip.paymentStatus === "Paid" ? "Paid" : "Not paid"}
+                    </Text>
+                    <Text style={styles.view}>{state.action} ›</Text>
+                  </View>
+                )}
               </Pressable>
-            ))}
+              );
+            })}
           </View>
         ) : (
           <View style={styles.empty}>
@@ -351,7 +356,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     color: Design.color.primary,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "700",
     flexShrink: 1
   },
@@ -381,7 +386,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
-  avatarImage: { width: "100%", height: "100%" },
+  avatarImage: { width: "100%" as const, height: "100%" as const },
   avatarText: {
     color: GREEN_DARK,
     fontSize: 14,
@@ -407,6 +412,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   payment: { color: MUTED, fontSize: 12, flexShrink: 1 },
+  pressed: { opacity: 0.8 },
+  cardDue: { borderColor: "#F7C98B" },
+  payButton: {
+    marginTop: 16,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: Design.color.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+  },
+  payButtonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
   view: { color: GREEN_DARK, fontSize: 14, fontWeight: "600", flexShrink: 1 },
   empty: {
     minHeight: 180,

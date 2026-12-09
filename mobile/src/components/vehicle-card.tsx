@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: Design.color.surface,
   },
-  plateLabel: { fontSize: 9, letterSpacing: 1, color: Design.color.muted },
+  plateLabel: { fontSize: 12, letterSpacing: 1, color: Design.color.muted },
   registration: {
     fontSize: 16,
     fontWeight: "600",

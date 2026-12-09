@@ -1,78 +1,180 @@
+import { AppIcon } from "@/components/app-icon";
 import { RetryButton } from "@/components/retry-button";
 import { Design } from "@/constants/design";
-import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useMemo, useState, useCallback, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
-  fetchPassengerBooking,
   cancelPassengerBooking,
+  fetchPassengerBooking,
   initializePassengerPayment,
   PassengerBookingDetail,
   verifyPassengerPayment,
 } from "@/lib/auth";
-import { usePassengerAuth } from "@/providers/passenger-auth-provider";
+import { formatRand } from "@/lib/money";
 import { canReleaseReservation } from "@/lib/trip-state";
+import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const BLUE = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
+const C = Design.color;
+
+type Notice = { tone: "info" | "danger"; title: string; text: string };
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function formatDeparture(value: string) {
+  return new Intl.DateTimeFormat("en-ZA", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
+}
+
+function errorText(reason: unknown, fallback: string) {
+  return reason instanceof Error ? reason.message : fallback;
+}
 
 export default function PaymentScreen() {
-  const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string }>();
   const bookingId = typeof params.id === "string" ? params.id : "";
 
   const { loading: authLoading, session, refresh } = usePassengerAuth();
+  const [retryVersion, setRetryVersion] = useState(0);
   const [booking, setBooking] = useState<PassengerBookingDetail | null>(null);
   const [loading, setLoading] = useState(Boolean(session && bookingId));
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [initializing, setInitializing] = useState(false);
-  const [verifying, setVerifying] = useState(false);
+  const [watching, setWatching] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmRelease, setConfirmRelease] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const checkoutLock = useRef(false);
-  const verifyLock = useRef(false);
+  const busy = useRef(false);
+  // Each confirmation watch gets a generation; bumping it cancels older loops.
+  const watchGeneration = useRef(0);
+
+  const pendingReference = useMemo(
+    () =>
+      reference ??
+      booking?.payments.find((payment) => payment.status === "Pending")?.reference ??
+      null,
+    [booking, reference],
+  );
+
+  async function reloadBooking() {
+    if (!session || !bookingId) return;
+    const response = await fetchPassengerBooking(session, bookingId);
+    setBooking(response.booking);
+  }
+
+  /** Asks Vaya whether PayFast has confirmed the payment yet. */
+  async function confirmPayment(ref: string) {
+    if (!session) return "pending" as const;
+    const { payment } = await verifyPassengerPayment(session, ref);
+    if (payment.status === "Settled" || payment.bookingPaid) {
+      await reloadBooking();
+      void refresh().catch(() => {});
+      return "settled" as const;
+    }
+    if (payment.status === "Failed") {
+      setReference(null);
+      await reloadBooking();
+      return "failed" as const;
+    }
+    return "pending" as const;
+  }
+
+  /**
+   * PayFast confirms payments to the backend, usually within seconds of the
+   * passenger finishing checkout. Poll briefly while the app is in front.
+   * A single attempt is a background check: it shows nothing unless the
+   * payment has settled or failed.
+   */
+  async function watchPayment(ref: string, attempts = 8) {
+    const quiet = attempts === 1;
+    const generation = ++watchGeneration.current;
+    if (!quiet) {
+      setWatching(true);
+      setError(null);
+      setNotice(null);
+    }
+    try {
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        if (generation !== watchGeneration.current) return;
+        if (AppState.currentState === "active") {
+          const result = await confirmPayment(ref);
+          if (generation !== watchGeneration.current) return;
+          if (result === "settled") return;
+          if (result === "failed") {
+            setNotice({
+              tone: "danger",
+              title: "Payment didn't go through",
+              text: "PayFast couldn't complete this payment, so you haven't been charged. You can try again.",
+            });
+            return;
+          }
+        }
+        if (attempt < attempts - 1) await sleep(attempt === 0 ? 1500 : 3000);
+      }
+      if (generation === watchGeneration.current && !quiet) {
+        setNotice({
+          tone: "info",
+          title: "Still waiting for PayFast",
+          text: "If you completed payment, it can take a minute to confirm. Please don't pay twice. If you cancelled, tap Pay with PayFast to try again.",
+        });
+      }
+    } catch (reason) {
+      if (generation === watchGeneration.current && !quiet) {
+        setError(errorText(reason, "Unable to check your payment"));
+      }
+    } finally {
+      if (generation === watchGeneration.current && !quiet) setWatching(false);
+    }
+  }
+
+  // Listeners below always call the latest render's function.
+  const watchRef = useRef(watchPayment);
+  useEffect(() => {
+    watchRef.current = watchPayment;
+  });
 
   useFocusEffect(
     useCallback(
       () => {
         if (!session || !bookingId) return;
-
+        let active = true;
         setLoading(true);
         setNow(Date.now());
-        setError(null);
-        setBooking(null);
-        let active = true;
+        setLoadError(null);
 
         fetchPassengerBooking(session, bookingId)
           .then((response) => {
-            if (active) setBooking(response.booking);
+            if (!active) return;
+            setBooking(response.booking);
+            const pending = response.booking.paymentStatus !== "Paid"
+              ? response.booking.payments.find((payment) => payment.status === "Pending")?.reference
+              : undefined;
+            if (pending) void watchRef.current(pending, 1);
           })
           .catch((reason: unknown) => {
-            if (active) {
-              setError(
-                reason instanceof Error
-                  ? reason.message
-                  : "Unable to load payment details",
-              );
-            }
+            if (active) setLoadError(errorText(reason, "Unable to load payment details"));
           })
           .finally(() => {
             if (active) setLoading(false);
@@ -80,126 +182,88 @@ export default function PaymentScreen() {
 
         return () => {
           active = false;
+          watchGeneration.current++;
         };
       },
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- Retry and refresh counters intentionally reload this request.
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- The retry counter intentionally reloads this request.
       [bookingId, session, retryVersion],
     ),
   );
 
-  const latestPendingReference = useMemo(
-    () =>
-      booking?.payments.find((payment) => payment.status === "Pending")
-        ?.reference ?? null,
-    [booking],
-  );
+  const paid = booking?.paymentStatus === "Paid";
 
-  async function reloadBooking() {
-    if (!session || !bookingId) return;
-
-    const response = await fetchPassengerBooking(session, bookingId);
-    setBooking(response.booking);
-  }
-
-  async function checkPayment(paymentReference?: string | null) {
-    if (!session || verifyLock.current || releasing) return;
-
-    const ref = paymentReference || reference || latestPendingReference;
-
-    if (!ref) {
-      setError(
-        "Start checkout first so Vaya has a payment reference to verify.",
-      );
-      return;
-    }
-
-    verifyLock.current = true;
-    setVerifying(true);
-    setError(null);
-    setMessage(null);
-
-    try {
-      const response = await verifyPassengerPayment(session, ref);
-      setReference(ref);
-
-      if (response.payment.status === "Settled") {
-        await reloadBooking();
-        void refresh().catch(() => {});
-        setMessage("Payment confirmed. Your booking is now confirmed.");
-      } else {
-        await reloadBooking();
-        setMessage(
-          `Paystack reports this payment as ${response.payment.status}. You can check again after completing checkout.`,
-        );
-      }
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Unable to verify payment status",
-      );
-    } finally {
-      verifyLock.current = false;
-      setVerifying(false);
-    }
-  }
+  // Android resolves openBrowserAsync as soon as checkout opens, so check
+  // again whenever the passenger comes back to the app.
+  useEffect(() => {
+    if (!pendingReference || paid) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void watchRef.current(pendingReference);
+    });
+    return () => subscription.remove();
+  }, [pendingReference, paid]);
 
   async function startCheckout() {
-    if (!session || !bookingId || checkoutLock.current || verifyLock.current || releasing ||
-        !booking || ["Cancelled", "Completed"].includes(booking.status)) return;
-
-    checkoutLock.current = true;
+    if (!session || !booking || busy.current || watching || releasing) return;
+    busy.current = true;
     setInitializing(true);
     setConfirmRelease(false);
     setError(null);
-    setMessage(null);
+    setNotice(null);
 
     try {
-      const response = await initializePassengerPayment(session, bookingId);
-      const payment = response.payment;
+      const { payment } = await initializePassengerPayment(session, booking.id);
       setReference(payment.reference);
-      setBooking((current) => current ? { ...current, payments: [{
-        reference: payment.reference, amountCents: payment.amountCents,
-        amount: payment.amount, method: "Paystack", status: "Pending", createdAt: new Date().toISOString(),
-      }, ...current.payments] } : current);
+      setBooking((current) => current ? {
+        ...current,
+        payments: [{
+          reference: payment.reference,
+          amountCents: payment.amountCents,
+          amount: payment.amount,
+          method: "PayFast",
+          status: "Pending",
+          createdAt: new Date().toISOString(),
+        }, ...current.payments],
+      } : current);
 
-      await WebBrowser.openBrowserAsync(payment.authorizationUrl);
-      await checkPayment(payment.reference);
+      const result = await WebBrowser.openBrowserAsync(payment.checkoutUrl, {
+        dismissButtonStyle: "close",
+        enableBarCollapsing: true,
+      });
+      // iOS resolves when the browser closes. Android is handled by the
+      // AppState listener when the passenger returns.
+      if (result.type !== "opened") void watchPayment(payment.reference);
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Unable to start checkout",
-      );
+      setError(errorText(reason, "Unable to start checkout"));
     } finally {
-      checkoutLock.current = false;
+      busy.current = false;
       setInitializing(false);
     }
   }
 
   async function releaseReservation() {
-    if (!session || !booking || !canReleaseReservation(booking, Date.now()) || checkoutLock.current || verifyLock.current) return;
-    checkoutLock.current = true;
+    if (!session || !booking || !canReleaseReservation(booking, Date.now()) || busy.current) return;
+    busy.current = true;
     setReleasing(true);
     setError(null);
     try {
-      await cancelPassengerBooking(session, bookingId);
+      await cancelPassengerBooking(session, booking.id);
       setBooking((current) => current ? { ...current, status: "Cancelled" } : current);
-      setConfirmRelease(false);
       void refresh().catch(() => {});
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Unable to release reservation");
-      setConfirmRelease(false);
+      setError(errorText(reason, "Unable to release your seats"));
     } finally {
-      checkoutLock.current = false;
+      setConfirmRelease(false);
+      busy.current = false;
       setReleasing(false);
     }
   }
 
-  if (authLoading || loading) {
+  if (authLoading || (loading && !booking)) {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.centerState}>
-          <ActivityIndicator color={BLUE} />
-          <Text style={styles.stateTitle}>Loading payment</Text>
+          <ActivityIndicator color={C.primary} />
+          <Text style={styles.stateText}>Loading your booking…</Text>
         </View>
       </SafeAreaView>
     );
@@ -211,8 +275,7 @@ export default function PaymentScreen() {
         <View style={styles.centerState}>
           <Text style={styles.stateTitle}>Sign in to pay</Text>
           <Text style={styles.stateText}>
-            Vaya needs your passenger session to verify that this booking
-            belongs to you.
+            Sign in to the account you booked with to pay for this trip.
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -222,7 +285,7 @@ export default function PaymentScreen() {
                 params: { next: `/payment/${encodeURIComponent(bookingId)}` },
               })
             }
-            style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.primary, styles.stateButton, pressed && styles.pressed]}
           >
             <Text style={styles.primaryText}>Sign in</Text>
           </Pressable>
@@ -235,463 +298,384 @@ export default function PaymentScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.centerState}>
-          <Text style={styles.stateTitle}>Payment unavailable</Text>
-          <Text style={styles.stateText}>
-            {error || "This booking could not be loaded."}
-          </Text>
-          <RetryButton onPress={() => setRetryVersion((value) => value + 1)} />
+          <Text style={styles.stateTitle}>We couldn&apos;t load this booking</Text>
+          <Text style={styles.stateText}>{loadError || "Please try again."}</Text>
+          <RetryButton center onPress={() => setRetryVersion((value) => value + 1)} />
           <Pressable
             accessibilityRole="button"
             onPress={() => router.replace("/trips")}
-            style={({ pressed }) => [
-              styles.secondary,
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
           >
-            <Text style={styles.secondaryText}>Back to trips</Text>
+            <Text style={styles.textButtonText}>Back to my trips</Text>
           </Pressable>
         </View>
       </SafeAreaView>
     );
   }
 
-  const paid = booking.paymentStatus === "Paid";
+  const departure = formatDeparture(booking.trip.departureAt);
+  const perSeat = formatRand(Math.round(booking.amountCents / Math.max(1, booking.seats)));
+  const seatsLabel = `${booking.seats} ${booking.seats === 1 ? "seat" : "seats"}`;
 
   if (booking.status === "Cancelled" || (booking.status === "Completed" && !paid)) {
-    return <SafeAreaView style={styles.safe}><View style={styles.centerState}>
-      <Text style={styles.stateTitle}>{booking.status === "Cancelled" ? "Booking cancelled" : "This ride has ended"}</Text>
-      <Text style={styles.stateText}>{paid
-        ? "This ride was cancelled after payment. Contact Vaya support for refund assistance."
-        : "This reservation is closed and cannot accept payment."}</Text>
-      <Pressable accessibilityRole="button" onPress={() => router.replace("/trips")} style={styles.primary}>
-        <Text style={styles.primaryText}>Back to my trips</Text>
-      </Pressable>
-      {paid ? <Pressable accessibilityRole="button" onPress={() => router.push("/help-support")} style={styles.secondary}>
-        <Text style={styles.secondaryText}>Contact support</Text>
-      </Pressable> : null}
-    </View></SafeAreaView>;
+    const cancelled = booking.status === "Cancelled";
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.centerState}>
+          <View style={[styles.stateIcon, { backgroundColor: "#EEF1F6" }]}>
+            <AppIcon name="ticket" color={C.muted} size={26} />
+          </View>
+          <Text style={styles.stateTitle}>{cancelled ? "Booking cancelled" : "This trip has ended"}</Text>
+          <Text style={styles.stateText}>
+            {paid
+              ? "This trip was cancelled after you paid. Contact Vaya support and we'll help with your refund."
+              : cancelled
+                ? `Your seats on ${booking.trip.route} were released. You weren't charged.`
+                : "This reservation closed before it was paid, so it can no longer be paid."}
+          </Text>
+          {paid ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/help-support")} style={({ pressed }) => [styles.primary, styles.stateButton, pressed && styles.pressed]}>
+              <Text style={styles.primaryText}>Contact support</Text>
+            </Pressable>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/search")} style={({ pressed }) => [styles.primary, styles.stateButton, pressed && styles.pressed]}>
+              <Text style={styles.primaryText}>Find another ride</Text>
+            </Pressable>
+          )}
+          <Pressable accessibilityRole="button" onPress={() => router.replace("/trips")} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
+            <Text style={styles.textButtonText}>Back to my trips</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   if (paid) {
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={styles.successPage}>
-          <View style={styles.successIcon}>
-            <Text style={styles.successIconText}>✓</Text>
+        <ScrollView contentContainerStyle={styles.successPage}>
+          <View style={[styles.stateIcon, { backgroundColor: C.successSoft }]}>
+            <Text style={styles.successMark}>✓</Text>
           </View>
-          <Text style={styles.successTitle}>Payment confirmed</Text>
-          <Text style={styles.successCopy}>
-            Your booking is paid and confirmed in Vaya.
+          <Text style={styles.successTitle}>You&apos;re booked</Text>
+          <Text style={styles.stateText}>
+            Payment received. Your {seatsLabel} on this trip {booking.seats === 1 ? "is" : "are"} confirmed.
           </Text>
 
-          <View style={styles.summary}>
-            <Row label="Booking" value={booking.id} />
-            <Row label="Trip" value={booking.trip.route} />
-            <Row label="Amount" value={booking.amount} />
-            <Row label="Payment" value={booking.paymentStatus} />
-            <Row label="Status" value={booking.status} />
+          <View style={[styles.card, styles.fullWidth]}>
+            <Text style={styles.route}>{booking.trip.route}</Text>
+            <View style={styles.metaRow}>
+              <AppIcon name="clock" size={17} color={C.muted} />
+              <Text style={styles.metaText}>{departure}</Text>
+            </View>
+            <View style={styles.divider} />
+            <LineItem label={`${seatsLabel} × ${perSeat}`} value={booking.amount} />
+            <LineItem label="Total paid" value={booking.amount} strong />
           </View>
+          <Text style={styles.reference}>Booking {booking.id}</Text>
 
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.replace("/trips")}
-            style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+            onPress={() => router.replace({ pathname: "/trip-progress/[id]", params: { id: booking.trip.id } })}
+            style={({ pressed }) => [styles.primary, styles.fullWidth, pressed && styles.pressed]}
           >
-            <Text style={styles.primaryText}>View my trips</Text>
+            <Text style={styles.primaryText}>View my trip</Text>
           </Pressable>
-        </View>
+          <Pressable accessibilityRole="button" onPress={() => router.replace("/trips")} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
+            <Text style={styles.textButtonText}>All my trips</Text>
+          </Pressable>
+        </ScrollView>
       </SafeAreaView>
     );
   }
 
+  const disabled = initializing || releasing;
+  const showWaiting = Boolean(pendingReference) && !watching && !notice;
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.page}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-          >
-            <Text style={styles.backText}>‹</Text>
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>SECURE PAYMENT</Text>
-            <Text style={styles.title}>{booking.id}</Text>
-          </View>
-        </View>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+      <View style={styles.header}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          hitSlop={8}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/trips"))}
+          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+        >
+          <AppIcon name="back" size={22} color={C.text} />
+        </Pressable>
+        <Text style={styles.headerTitle} accessibilityRole="header">Checkout</Text>
+        <View style={styles.back} />
+      </View>
 
-        <View style={styles.amountCard}>
-          <Text style={styles.amountLabel}>Amount due</Text>
-          <Text style={styles.amount}>{booking.amount}</Text>
-          <Text style={styles.amountMeta}>{booking.trip.route}</Text>
-        </View>
-
-        <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>Pay securely with Paystack</Text>
-          <Text style={styles.infoText}>
-            Checkout opens in Paystack’s hosted payment page. Card and supported
-            South African payment methods are processed there; Vaya never
-            receives your card details.
+      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+        <View style={styles.reservedBanner}>
+          <AppIcon name="clock" size={18} color={C.warning} />
+          <Text style={styles.reservedText}>
+            Your seats are reserved. Pay to confirm your booking.
           </Text>
         </View>
 
-        <View style={styles.statusCard}>
-          <Row label="Booking status" value={booking.status} />
-          <Row label="Payment status" value={booking.paymentStatus} />
-          <Row label="Seats" value={String(booking.seats)} />
-          <Row
-            label="Latest attempt"
-            value={
-              reference ||
-              latestPendingReference ||
-              booking.payments[0]?.status ||
-              "Not started"
-            }
-          />
+        <View style={styles.card}>
+          <Text style={styles.eyebrow}>YOUR TRIP</Text>
+          <Text style={styles.route}>{booking.trip.route}</Text>
+          <View style={styles.metaRow}>
+            <AppIcon name="clock" size={17} color={C.muted} />
+            <Text style={styles.metaText}>{departure}</Text>
+          </View>
+          <View style={styles.divider} />
+          <LineItem label={`${seatsLabel} × ${perSeat}`} value={booking.amount} />
+          <View style={styles.divider} />
+          <LineItem label="Total" value={booking.amount} strong />
         </View>
 
-        {message ? (
-          <View style={styles.messageCard}>
-            <Text style={styles.messageText}>{message}</Text>
+        {watching ? (
+          <View style={[styles.status, styles.statusInfo]} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={C.primary} />
+            <View style={styles.statusCopy}>
+              <Text style={styles.statusTitle}>Confirming your payment…</Text>
+              <Text style={styles.statusText}>This usually takes a few seconds.</Text>
+            </View>
+          </View>
+        ) : notice ? (
+          <View style={[styles.status, notice.tone === "danger" ? styles.statusDanger : styles.statusInfo]} accessibilityLiveRegion="polite">
+            <View style={styles.statusCopy}>
+              <Text style={[styles.statusTitle, notice.tone === "danger" && { color: C.danger }]}>{notice.title}</Text>
+              <Text style={styles.statusText}>{notice.text}</Text>
+              {pendingReference && notice.tone === "info" ? (
+                <Pressable accessibilityRole="button" onPress={() => void watchPayment(pendingReference)} style={({ pressed }) => [styles.inlineButton, pressed && styles.pressed]}>
+                  <Text style={styles.inlineButtonText}>Check again</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ) : showWaiting && pendingReference ? (
+          <View style={[styles.status, styles.statusInfo]}>
+            <View style={styles.statusCopy}>
+              <Text style={styles.statusTitle}>Already paid?</Text>
+              <Text style={styles.statusText}>
+                If you finished paying on PayFast, check for confirmation instead of paying again.
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => void watchPayment(pendingReference)} style={({ pressed }) => [styles.inlineButton, pressed && styles.pressed]}>
+                <Text style={styles.inlineButtonText}>Check payment status</Text>
+              </Pressable>
+            </View>
           </View>
         ) : null}
 
         {error ? (
-          <View style={styles.errorCard}>
-            <Text style={styles.errorTitle}>Payment issue</Text>
-            <>
-              <Text style={styles.errorText}>{error}</Text>
-              <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
-            </>
+          <View style={[styles.status, styles.statusDanger]} accessibilityLiveRegion="polite">
+            <View style={styles.statusCopy}>
+              <Text style={[styles.statusTitle, { color: C.danger }]}>Something went wrong</Text>
+              <Text style={styles.statusText}>{error}</Text>
+            </View>
           </View>
         ) : null}
 
+        <View style={styles.method}>
+          <View style={styles.methodIcon}>
+            <AppIcon name="shield" size={22} color={C.primary} />
+          </View>
+          <View style={styles.statusCopy}>
+            <Text style={styles.methodTitle}>Pay securely with PayFast</Text>
+            <Text style={styles.methodText}>
+              Card, Instant EFT and other South African payment methods. You&apos;ll pay on PayFast&apos;s secure page; Vaya never sees your card details.
+            </Text>
+          </View>
+        </View>
+
+        {canReleaseReservation(booking, now) ? (
+          <View style={styles.release}>
+            {confirmRelease ? (
+              <>
+                <Text style={styles.releaseText}>
+                  Release your {seatsLabel}? Other passengers will be able to book {booking.seats === 1 ? "it" : "them"}.
+                </Text>
+                <View style={styles.releaseActions}>
+                  <Pressable accessibilityRole="button" disabled={releasing} onPress={() => setConfirmRelease(false)} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+                    <Text style={styles.secondaryText}>Keep seats</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" disabled={releasing} onPress={() => void releaseReservation()} style={({ pressed }) => [styles.secondary, styles.secondaryDanger, pressed && styles.pressed]}>
+                    {releasing ? <ActivityIndicator color={C.danger} /> : <Text style={[styles.secondaryText, { color: C.danger }]}>Release seats</Text>}
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <Pressable accessibilityRole="button" disabled={disabled} onPress={() => setConfirmRelease(true)} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
+                <Text style={styles.textButtonText}>Plans changed? Release my seats</Text>
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          <Pressable accessibilityRole="button" onPress={() => router.push("/help-support")} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
+            <Text style={styles.textButtonText}>Need help with this booking?</Text>
+          </Pressable>
+        )}
+
+        <Text style={styles.reference}>Booking {booking.id}</Text>
+      </ScrollView>
+
+      <View style={[styles.payBar, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
+        <View>
+          <Text style={styles.payBarLabel}>Total</Text>
+          <Text style={styles.payBarTotal}>{booking.amount}</Text>
+        </View>
         <Pressable
           accessibilityRole="button"
-          disabled={initializing || verifying || releasing}
+          accessibilityLabel={`Pay ${booking.amount} with PayFast`}
+          accessibilityState={{ disabled: disabled || watching, busy: initializing }}
+          disabled={disabled || watching}
           onPress={() => void startCheckout()}
           style={({ pressed }) => [
             styles.primary,
-            (initializing || verifying || releasing) && styles.primaryDisabled,
-            pressed && !initializing && styles.pressed,
+            styles.payButton,
+            (disabled || watching) && styles.primaryDisabled,
+            pressed && styles.pressed,
           ]}
         >
           {initializing ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.primaryText}>Pay {booking.amount}</Text>
+            <Text style={styles.primaryText}>Pay with PayFast</Text>
           )}
         </Pressable>
-
-        {reference || latestPendingReference ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={verifying || initializing || releasing}
-            onPress={() => void checkPayment()}
-            style={({ pressed }) => [
-              styles.secondary,
-              verifying && styles.secondaryDisabled,
-              pressed && !verifying && styles.pressed,
-            ]}
-          >
-            {verifying ? (
-              <ActivityIndicator color={BLUE} />
-            ) : (
-              <Text style={styles.secondaryText}>Check payment status</Text>
-            )}
-          </Pressable>
-        ) : null}
-        {canReleaseReservation(booking, now) ? <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>{confirmRelease ? "Release your reserved seats?" : "Plans changed?"}</Text>
-          <Text style={styles.infoText}>You can release this unpaid reservation before starting checkout. Your seats will become available to other passengers.</Text>
-          <Pressable accessibilityRole="button" disabled={initializing || verifying || releasing}
-            onPress={() => confirmRelease ? void releaseReservation() : setConfirmRelease(true)} style={styles.secondary}>
-            {releasing ? <ActivityIndicator color={BLUE} /> : <Text style={styles.secondaryText}>{confirmRelease ? "Confirm release" : "Release reservation"}</Text>}
-          </Pressable>
-          {confirmRelease ? <Pressable accessibilityRole="button" disabled={releasing} onPress={() => setConfirmRelease(false)} style={styles.secondary}>
-            <Text style={styles.secondaryText}>Keep reservation</Text>
-          </Pressable> : null}
-        </View> : <Pressable accessibilityRole="button" onPress={() => router.push("/help-support")} style={styles.secondary}>
-          <Text style={styles.secondaryText}>Get help with this booking</Text>
-        </Pressable>}
-
-        <Text style={styles.footerNote}>
-          Vaya marks a booking paid only after the server verifies the Paystack
-          transaction reference and amount.
-        </Text>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function LineItem({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{value}</Text>
+    <View style={styles.lineItem}>
+      <Text style={[styles.lineLabel, strong && styles.lineStrong]}>{label}</Text>
+      <Text style={[styles.lineValue, strong && styles.lineStrong]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
-  page: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 40,
+  safe: { flex: 1, backgroundColor: C.background },
+  page: { ...Design.page, paddingTop: 4, paddingBottom: 32 },
+  pressed: { opacity: 0.75 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
   },
-  pressed: { opacity: 0.72 },
-  centerState: {
-    flex: 1,
-    paddingHorizontal: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stateTitle: {
-    color: TEXT,
-    fontSize: 18,
-    fontWeight: "600",
-    marginTop: 12,
-    flexShrink: 1,
-  },
-  stateText: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: "center",
-    marginTop: 6,
-    maxWidth: 310,
-    flexShrink: 1,
-  },
-  header: {
+  back: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  headerTitle: { color: C.text, fontSize: 17, fontWeight: "700" },
+  centerState: { flex: 1, paddingHorizontal: 28, alignItems: "center", justifyContent: "center" },
+  stateIcon: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  stateTitle: { color: C.text, fontSize: 22, fontWeight: "700", marginTop: 12, textAlign: "center" },
+  stateText: { color: C.muted, fontSize: 15, lineHeight: 22, textAlign: "center", marginTop: 8, maxWidth: 320 },
+  stateButton: { alignSelf: "stretch", marginTop: 24 },
+  reservedBanner: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 10,
+    backgroundColor: C.warningSoft,
+    borderRadius: Design.radius.control,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 14,
+  },
+  reservedText: { flex: 1, color: "#7A2E0E", fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  card: {
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: Design.radius.card,
+    padding: 20,
+    boxShadow: Design.shadow.card,
+  },
+  fullWidth: { alignSelf: "stretch", marginTop: 24 },
+  eyebrow: { color: C.muted, fontSize: 12, fontWeight: "700", letterSpacing: 1 },
+  route: { color: C.navy, fontSize: 22, lineHeight: 28, fontWeight: "800", letterSpacing: -0.4, marginTop: 6 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
+  metaText: { color: C.muted, fontSize: 15, flexShrink: 1 },
+  divider: { height: 1, backgroundColor: C.border, marginVertical: 14 },
+  lineItem: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingVertical: 4 },
+  lineLabel: { color: C.muted, fontSize: 15, flexShrink: 1 },
+  lineValue: { color: C.text, fontSize: 15, fontWeight: "600" },
+  lineStrong: { color: C.text, fontSize: 17, fontWeight: "800" },
+  status: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     gap: 12,
-    marginBottom: 20,
-    minHeight: 48,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
+    borderRadius: Design.radius.control,
     borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: {
-    color: TEXT,
-    fontSize: 30,
-    lineHeight: 44,
-    marginTop: -3,
-    flexShrink: 1,
-  },
-  eyebrow: {
-    color: BLUE,
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1.1,
-    flexShrink: 1,
-  },
-  title: {
-    color: TEXT,
-    fontSize: 26,
-    fontWeight: "600",
-    marginTop: 3,
-    flexShrink: 1,
-  },
-  amountCard: {
-    marginTop: 22,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#102C60",
-    padding: 18,
-  },
-  amountLabel: {
-    color: "#8FA0B8",
-    fontSize: 12,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  amount: {
-    color: "#FFFFFF",
-    fontSize: 32,
-    fontWeight: "600",
-    letterSpacing: -0.8,
-    marginTop: 5,
-    flexShrink: 1,
-  },
-  amountMeta: { color: "#A9B6CA", fontSize: 12, marginTop: 5, flexShrink: 1 },
-  infoCard: {
-    marginTop: 16,
-    backgroundColor: Design.color.primarySoft,
-    borderRadius: Design.radius.card,
     padding: 16,
+    marginTop: 14,
   },
-  infoTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  infoText: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 4,
-    flexShrink: 1,
-  },
-  statusCard: {
-    marginTop: 16,
-    backgroundColor: SURFACE,
+  statusInfo: { backgroundColor: C.primarySoft, borderColor: "#CFE0FF" },
+  statusDanger: { backgroundColor: C.dangerSoft, borderColor: "#FECDCA" },
+  statusCopy: { flex: 1 },
+  statusTitle: { color: C.text, fontSize: 15, fontWeight: "700" },
+  statusText: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 4 },
+  inlineButton: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: 4 },
+  inlineButtonText: { color: C.primaryDark, fontSize: 15, fontWeight: "700" },
+  method: {
+    flexDirection: "row",
+    gap: 14,
+    alignItems: "flex-start",
+    marginTop: 14,
+    padding: 16,
+    borderRadius: Design.radius.control,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
-    paddingHorizontal: 15,
+    borderColor: C.border,
   },
-  row: {
-    minHeight: 64,
+  methodIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  methodTitle: { color: C.text, fontSize: 15, fontWeight: "700" },
+  methodText: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 4 },
+  release: { marginTop: 18 },
+  releaseText: { color: C.text, fontSize: 15, lineHeight: 22, textAlign: "center" },
+  releaseActions: { flexDirection: "row", gap: 10, marginTop: 12 },
+  textButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 10, paddingHorizontal: 12 },
+  textButtonText: { color: C.primaryDark, fontSize: 15, fontWeight: "600" },
+  reference: { color: C.muted, fontSize: 13, textAlign: "center", marginTop: 16 },
+  payBar: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    borderBottomWidth: 1,
-    borderBottomColor: LINE,
-    gap: 12,
-  },
-  rowLabel: { color: MUTED, fontSize: 12, fontWeight: "700", flexShrink: 1 },
-  rowValue: {
-    color: TEXT,
-    fontSize: 14,
-    fontWeight: "600",
-    maxWidth: "62%",
-    textAlign: "right",
-    flexShrink: 1,
-  },
-  messageCard: {
-    marginTop: 14,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#ECFDF3",
-    borderWidth: 1,
-    borderColor: "#ABEFC6",
-    padding: 16,
-  },
-  messageText: {
-    color: "#027A48",
-    fontSize: 14,
-    lineHeight: 21,
-    flexShrink: 1,
-  },
-  errorCard: {
-    marginTop: 14,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#FFF8F7",
-    borderWidth: 1,
-    borderColor: "#FECACA",
-    padding: 16,
-  },
-  errorTitle: {
-    color: "#B42318",
-    fontSize: 18,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  errorText: {
-    color: "#B42318",
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 4,
-    flexShrink: 1,
-  },
-  primary: {
-    marginTop: 18,
-    minHeight: 52,
-    borderRadius: 12,
-    backgroundColor: BLUE,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  primaryDisabled: { backgroundColor: "#B7D5FA" },
-  primaryText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  secondary: {
-    marginTop: 10,
-    minHeight: 52,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: LINE,
-    backgroundColor: SURFACE,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  secondaryDisabled: { opacity: 0.5 },
-  secondaryText: {
-    color: BLUE,
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  footerNote: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: "center",
-    marginTop: 14,
-    paddingHorizontal: 12,
-    flexShrink: 1,
-  },
-  successPage: {
-    flex: 1,
+    gap: 16,
     paddingHorizontal: 20,
+    paddingTop: 12,
+    backgroundColor: C.surface,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+  },
+  payBarLabel: { color: C.muted, fontSize: 13, fontWeight: "600" },
+  payBarTotal: { color: C.navy, fontSize: 24, fontWeight: "800", letterSpacing: -0.4 },
+  primary: {
+    minHeight: 52,
+    borderRadius: 14,
+    backgroundColor: C.primary,
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
-  successIcon: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: "#ECFDF3",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  successIconText: {
-    color: "#12B76A",
-    fontSize: 28,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  successTitle: {
-    color: TEXT,
-    fontSize: 25,
-    fontWeight: "600",
-    marginTop: 18,
-    letterSpacing: -0.4,
-    flexShrink: 1,
-  },
-  successCopy: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: "center",
-    marginTop: 7,
-    maxWidth: 320,
-    flexShrink: 1,
-  },
-  summary: {
-    width: "100%",
-    marginTop: 24,
-    backgroundColor: SURFACE,
+  payButton: { flex: 1 },
+  primaryDisabled: { backgroundColor: "#9DBDF8" },
+  primaryText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  secondary: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 16,
-    paddingHorizontal: 15,
+    borderColor: C.border,
+    backgroundColor: C.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
+  secondaryDanger: { borderColor: "#FECDCA" },
+  secondaryText: { color: C.text, fontSize: 15, fontWeight: "600" },
+  successPage: { flexGrow: 1, paddingHorizontal: 24, paddingVertical: 32, alignItems: "center", justifyContent: "center", width: "100%", maxWidth: 600, alignSelf: "center" },
+  successMark: { color: C.success, fontSize: 30, fontWeight: "700" },
+  successTitle: { color: C.text, fontSize: 26, fontWeight: "800", letterSpacing: -0.4, marginTop: 12 },
 });
