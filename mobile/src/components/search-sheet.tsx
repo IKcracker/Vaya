@@ -24,7 +24,8 @@ import { Palettes, type Palette } from "@/constants/design";
 import { PLACES, POPULAR_ROUTES, matchPlaces } from "@/constants/places";
 import { usePalette } from "@/hooks/use-palette";
 import { haptic } from "@/lib/haptics";
-import { locateCity, openLocationSettings, useCurrentCity } from "@/lib/location";
+import { hereDetail, locateCity, openLocationSettings, useCurrentCity } from "@/lib/location";
+import { usePlaceSuggestions, type PlaceSuggestion } from "@/lib/places";
 import { AppIcon } from "./app-icon";
 import { Button, RouteDot } from "./ui/kit";
 import { PressableScale } from "./ui/motion";
@@ -43,6 +44,8 @@ const SNAP = { damping: 20, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotio
 
 export type Rect = { x: number; y: number; width: number; height: number };
 export type SuggestedRoute = { from: string; to: string; fare?: string };
+/** A row in the place list: a town from the app's own list, or a Google suggestion. */
+type PlaceOption = { key: string; title: string; subtitle?: string; suggestion?: PlaceSuggestion };
 
 /** Inside of the "Where to?" pill; shared by the home screen and the sheet's opening frame so they match exactly. */
 export function WherePillContent() {
@@ -139,16 +142,37 @@ export function SearchSheet({
   const fieldText = focused === "from" ? from : focused === "to" ? to : "";
   const query = places.some((place) => place.toLowerCase() === fieldText.trim().toLowerCase()) ? "" : fieldText;
   const other = (focused === "from" ? to : from).trim().toLowerCase();
-  const suggestions = !focused
+  const google = usePlaceSuggestions(focused ? query : "", here.coords);
+  const local = !focused
     ? []
-    : (query.trim()
-        ? matchPlaces(places, query)
-        : focused === "from"
-          ? unique([homeCity, ...routes.map((route) => route.from), "Johannesburg", "Pretoria", "Cape Town", "Durban"])
-          : unique([...routes.map((route) => route.to), "Durban", "Cape Town", "Johannesburg", "Bloemfontein", "George"])
-      )
-        .filter((place) => place.toLowerCase() !== other)
-        .slice(0, 6);
+    : query.trim()
+      ? matchPlaces(places, query)
+      : focused === "from"
+        ? unique([homeCity, ...routes.map((route) => route.from), "Johannesburg", "Pretoria", "Cape Town", "Durban"])
+        : unique([...routes.map((route) => route.to), "Durban", "Cape Town", "Johannesburg", "Bloemfontein", "George"]);
+  // While typing, Google's places (every town and suburb, nearest first) replace the built-in list once
+  // they arrive; towns that already have rides listed stay on top.
+  let options: PlaceOption[] = local.map((title) => ({ key: "local:" + title, title }));
+  if (query.trim() && google.suggestions?.length) {
+    const rideTowns = matchPlaces(unique([homeCity, ...routes.flatMap((route) => [route.from, route.to])]), query, 2);
+    const fromGoogleList = (place: PlaceSuggestion): PlaceOption => ({
+      key: place.id,
+      title: place.title,
+      subtitle: place.subtitle || undefined,
+      suggestion: place,
+    });
+    const sameTown = (title: string) => (place: PlaceSuggestion) => place.title.toLowerCase() === title.toLowerCase();
+    options = [
+      // A ride town Google also found keeps Google's details (its province, and the lookup when picked).
+      ...rideTowns.map((title) => {
+        const match = google.suggestions?.find(sameTown(title));
+        return match ? { ...fromGoogleList(match), title } : { key: "local:" + title, title };
+      }),
+      ...google.suggestions.filter((place) => !rideTowns.some((town) => sameTown(town)(place))).map(fromGoogleList),
+    ];
+  }
+  const suggestions = options.filter((option) => option.title.toLowerCase() !== other).slice(0, 6);
+  const fromGoogle = suggestions.some((option) => option.suggestion);
   const popular = unique(
     [...routes, ...POPULAR_ROUTES].map((route) => route.from + "\u0000" + route.to),
   )
@@ -225,8 +249,10 @@ export function SearchSheet({
     swapTurn.set(withSpring(swapTurn.get() + 180, SNAP));
   }
 
-  function pick(place: string) {
+  function pick(option: PlaceOption) {
     haptic.select();
+    if (option.suggestion) google.choose(option.suggestion);
+    const place = option.title;
     if (focused === "from") {
       setFromEdited(true);
       setFrom(place);
@@ -480,21 +506,27 @@ export function SearchSheet({
                         {focused === "from" && !query.trim() ? <HereRow onUse={leaveFromHere} /> : null}
                         {suggestions.length ? (
                           suggestions
-                            .filter((place) => !(focused === "from" && !query.trim() && place === here.city))
-                            .map((place, index) => (
+                            .filter((option) => !(focused === "from" && !query.trim() && option.title === here.city))
+                            .map((option, index) => (
                               <PlaceRow
-                                key={place}
-                                place={place}
+                                key={option.key}
+                                place={option.title}
+                                subtitle={option.subtitle}
                                 query={query}
-                                home={place === homeCity && focused === "from" && place !== here.city}
+                                home={!option.suggestion && option.title === homeCity && focused === "from" && option.title !== here.city}
                                 first={index === 0 && !(focused === "from" && !query.trim())}
-                                onPress={() => pick(place)}
+                                onPress={() => pick(option)}
                               />
                             ))
                         ) : (
                           <Text style={styles.noMatch}>No suggestions. You can still search for any town.</Text>
                         )}
                       </View>
+                      {fromGoogle ? (
+                        <Text style={styles.attribution} accessibilityLabel="Place suggestions from Google Maps">
+                          Google Maps
+                        </Text>
+                      ) : null}
                     </Animated.View>
                   ) : (
                     <Animated.View key="plan" entering={FadeIn.duration(220)} exiting={FadeOut.duration(100)}>
@@ -552,8 +584,13 @@ function HereRow({ onUse }: { onUse: (city: string) => void }) {
   const { p, styles } = useSheetTheme();
   const here = useCurrentCity();
   const blocked = here.status === "denied" && !here.canAsk;
+  const detail = hereDetail(here);
   const title = here.city ?? (here.status === "locating" ? "Finding you…" : blocked ? "Location is off" : "Use my current location");
-  const note = here.city ? "Current location" : blocked ? "Turn it on in Settings to start from where you are" : "Start from where you are";
+  const note = here.city
+    ? "Current location" + (detail ? " · " + detail : "")
+    : blocked
+      ? "Turn it on in Settings to start from where you are"
+      : "Start from where you are";
   return (
     <Pressable
       accessibilityRole="button"
@@ -589,31 +626,57 @@ function HereRow({ onUse }: { onUse: (city: string) => void }) {
   );
 }
 
-function PlaceRow({ place, query, home, first, onPress }: { place: string; query: string; home: boolean; first: boolean; onPress: () => void }) {
+function PlaceRow({
+  place,
+  subtitle,
+  query,
+  home,
+  first,
+  onPress,
+}: {
+  place: string;
+  subtitle?: string;
+  query: string;
+  home: boolean;
+  first: boolean;
+  onPress: () => void;
+}) {
   const { p, styles } = useSheetTheme();
   const q = query.trim().toLowerCase();
   const at = q ? place.toLowerCase().indexOf(q) : -1;
+  const name = (
+    <Text style={styles.placeText} numberOfLines={1}>
+      {at >= 0 ? (
+        <>
+          {place.slice(0, at)}
+          <Text style={styles.placeMatch}>{place.slice(at, at + q.length)}</Text>
+          {place.slice(at + q.length)}
+        </>
+      ) : (
+        place
+      )}
+    </Text>
+  );
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={home ? place + ", your home city" : place}
+      accessibilityLabel={home ? place + ", your home city" : subtitle ? place + ", " + subtitle : place}
       onPress={onPress}
       style={({ pressed }) => [styles.row, !first && styles.rowDivider, pressed && styles.rowPressed]}
     >
       <View style={styles.rowIcon}>
         <AppIcon name={home ? "home" : "pin"} size={16} color={home ? p.accentText : p.text} />
       </View>
-      <Text style={styles.placeText} numberOfLines={1}>
-        {at >= 0 ? (
-          <>
-            {place.slice(0, at)}
-            <Text style={styles.placeMatch}>{place.slice(at, at + q.length)}</Text>
-            {place.slice(at + q.length)}
-          </>
-        ) : (
-          place
-        )}
-      </Text>
+      {subtitle ? (
+        <View style={styles.flex}>
+          {name}
+          <Text style={styles.placeSub} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        </View>
+      ) : (
+        name
+      )}
       {home ? <Text style={styles.rowMeta}>Home</Text> : null}
     </Pressable>
   );
@@ -830,7 +893,9 @@ function makeStyles(p: Palette) {
   rowMeta: { color: p.muted, fontSize: 13 },
   placeText: { flex: 1, color: p.muted, fontSize: 16 },
   placeMatch: { color: p.text, fontWeight: "700" },
+  placeSub: { color: p.faint, fontSize: 13, marginTop: 1 },
   noMatch: { color: p.muted, fontSize: 14, lineHeight: 20, padding: 16 },
+  attribution: { alignSelf: "flex-end", color: p.faint, fontSize: 12, fontWeight: "500", marginTop: 8, marginRight: 6 },
   strip: { padding: 6, gap: 2 },
   indicator: { position: "absolute", left: 0, top: 6, bottom: 6, borderRadius: 16, backgroundColor: p.accent, boxShadow: p.glow },
   day: { width: 52, height: 64, borderRadius: 16, alignItems: "center", justifyContent: "center", gap: 2 },

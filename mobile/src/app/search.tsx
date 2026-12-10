@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -40,13 +41,16 @@ import {
 import { PressableScale, enter } from "@/components/ui/motion";
 import { Odometer } from "@/components/ui/odometer";
 import { Design } from "@/constants/design";
+import { PLACES, matchPlaces } from "@/constants/places";
 import { themedStyles, useColors } from "@/hooks/use-design";
 import { haptic } from "@/lib/haptics";
 import {
+  hereDetail,
   locateCity,
   openLocationSettings,
   useCurrentCity,
 } from "@/lib/location";
+import { usePlaceSuggestions, type PlaceSuggestion } from "@/lib/places";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 /** Height of each From / To row in the route card. */
@@ -138,6 +142,7 @@ export default function SearchScreen() {
     Math.max(1, Math.min(MAX_SEATS, Math.floor(Number(params.passengers)) || 1)),
   );
   const [focused, setFocused] = useState<"from" | "to" | null>(null);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [calendar, setCalendar] = useState(false);
   const swapTurn = useSharedValue(0);
   const swapIcon = useAnimatedStyle(() => ({
@@ -166,6 +171,64 @@ export default function SearchScreen() {
   useEffect(() => {
     locateCity({ ask: true }).catch(() => {});
   }, []);
+  useEffect(
+    () => () => {
+      if (blurTimer.current) clearTimeout(blurTimer.current);
+    },
+    [],
+  );
+
+  // Places matching what is typed in the focused field: Google's towns and suburbs (nearest first)
+  // once they arrive, the built-in town list until then or when Google is not set up.
+  const typed = focused === "from" ? from : focused === "to" ? to : "";
+  const google = usePlaceSuggestions(typed, location.coords);
+  const typedKey = typed.trim().toLowerCase();
+  const otherKey = (focused === "from" ? to : from).trim().toLowerCase();
+  const placeOptions: { key: string; title: string; subtitle?: string; suggestion?: PlaceSuggestion }[] =
+    typedKey.length < 2
+      ? []
+      : (google.suggestions
+          ? google.suggestions.map((place) => ({
+              key: place.id,
+              title: place.title,
+              subtitle: place.subtitle || undefined,
+              suggestion: place,
+            }))
+          : matchPlaces(PLACES, typed).map((title) => ({ key: "local:" + title, title }))
+        )
+          .filter((option) => {
+            const title = option.title.toLowerCase();
+            return title !== typedKey && title !== otherKey;
+          })
+          .slice(0, 5);
+  const placesFromGoogle = placeOptions.some((option) => option.suggestion);
+
+  // Leaving a field hides its suggestions a beat later, so a tap on one (which blurs the field
+  // first on the web) still lands.
+  function focusField(field: "from" | "to") {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+    blurTimer.current = null;
+    setFocused(field);
+  }
+  function blurField(field: "from" | "to") {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+    blurTimer.current = setTimeout(() => {
+      blurTimer.current = null;
+      setFocused((current) => (current === field ? null : current));
+    }, 160);
+  }
+  function pickPlace(option: (typeof placeOptions)[number]) {
+    haptic.select();
+    if (option.suggestion) google.choose(option.suggestion);
+    if (focused === "to") {
+      setTo(option.title);
+      Keyboard.dismiss();
+      return;
+    }
+    changeFrom(option.title);
+    if (!to.trim()) destination.current?.focus();
+    else Keyboard.dismiss();
+  }
 
   const sameCity =
     from.trim().length > 1 &&
@@ -187,7 +250,11 @@ export default function SearchScreen() {
   const locate = locating
     ? { title: "Finding you…", note: "Checking your area", label: "Finding your location" }
     : location.status === "ready" && here
-      ? { title: "Use my current location", note: here, label: "Use my current location, " + here }
+      ? {
+          title: "Use my current location",
+          note: hereDetail(location) ? here + " · " + hereDetail(location) : here,
+          label: "Use my current location, " + here,
+        }
       : blocked
         ? {
             title: "Turn on location in Settings",
@@ -324,8 +391,8 @@ export default function SearchScreen() {
                   autoCorrect={false}
                   returnKeyType="next"
                   onSubmitEditing={() => destination.current?.focus()}
-                  onFocus={() => setFocused("from")}
-                  onBlur={() => setFocused(null)}
+                  onFocus={() => focusField("from")}
+                  onBlur={() => blurField("from")}
                   style={styles.input}
                 />
               </View>
@@ -359,8 +426,8 @@ export default function SearchScreen() {
                   autoCorrect={false}
                   returnKeyType="search"
                   onSubmitEditing={submit}
-                  onFocus={() => setFocused("to")}
-                  onBlur={() => setFocused(null)}
+                  onFocus={() => focusField("to")}
+                  onBlur={() => blurField("to")}
                   style={styles.input}
                 />
               </View>
@@ -384,6 +451,47 @@ export default function SearchScreen() {
               <Text accessibilityLiveRegion="polite" style={styles.error}>
                 Choose a destination different from your departure.
               </Text>
+            </Animated.View>
+          ) : null}
+
+          {placeOptions.length ? (
+            <Animated.View entering={FadeIn.duration(160)}>
+              <View style={[styles.card, styles.places]}>
+                {placeOptions.map((option, index) => (
+                  <Fragment key={option.key}>
+                    {index > 0 ? <View style={styles.placeDivider} /> : null}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        (focused === "to" ? "Go to " : "Leave from ") +
+                        option.title +
+                        (option.subtitle ? ", " + option.subtitle : "")
+                      }
+                      style={({ pressed }) => [styles.placeRow, pressed && styles.rowPressed]}
+                      onPress={() => pickPlace(option)}
+                    >
+                      <View style={[styles.placeIcon, styles.placeIconNeutral]}>
+                        <AppIcon name="pin" size={17} color={C.text} />
+                      </View>
+                      <View style={styles.flex}>
+                        <Text style={styles.placeTitle} numberOfLines={1}>
+                          {option.title}
+                        </Text>
+                        {option.subtitle ? (
+                          <Text style={styles.placeNote} numberOfLines={1}>
+                            {option.subtitle}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </Pressable>
+                  </Fragment>
+                ))}
+              </View>
+              {placesFromGoogle ? (
+                <Text style={styles.attribution} accessibilityLabel="Place suggestions from Google Maps">
+                  Google Maps
+                </Text>
+              ) : null}
             </Animated.View>
           ) : null}
 
@@ -835,6 +943,14 @@ const useStyles = themedStyles((C, t) => ({
   placeIconNeutral: { backgroundColor: C.field },
   placeTitle: { color: C.text, fontSize: 15, fontWeight: "600" },
   placeNote: { color: C.muted, fontSize: 13, marginTop: 2 },
+  attribution: {
+    alignSelf: "flex-end",
+    color: C.placeholder,
+    fontSize: 12,
+    fontWeight: "500",
+    marginTop: 6,
+    marginRight: 6,
+  },
   errorBox: {
     marginTop: 12,
     flexDirection: "row",

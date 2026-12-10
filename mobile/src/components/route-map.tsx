@@ -1,13 +1,24 @@
 import { useRef, useState, useEffect, useCallback } from "react";
+import Constants from "expo-constants";
+import { isRunningInExpoGo } from "expo";
 import { SymbolView } from "expo-symbols";
-import MapView, { Marker, Polyline, type MapStyleElement } from "react-native-maps";
-import { Text, View, Pressable } from "react-native";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type MapStyleElement } from "react-native-maps";
+import { Platform, Text, View, Pressable } from "react-native";
 
 import type { RoutePreview } from "@/lib/api";
 
 import { AppIcon } from "@/components/app-icon";
 import { Themes } from "@/constants/design";
 import { themedStyles, useDesign } from "@/hooks/use-design";
+
+/**
+ * Google's map on both platforms. Android always uses Google; the iPhone uses it only when the
+ * build has an iOS Google Maps key (see app.config.js), otherwise Apple Maps. Expo Go on iPhone
+ * doesn't include Google Maps, so it stays on Apple Maps there.
+ */
+const GOOGLE_ON_IOS =
+  Constants.expoConfig?.extra?.googleMapsOnIos === true && !isRunningInExpoGo();
+const PROVIDER = Platform.OS === "ios" && !GOOGLE_ON_IOS ? undefined : PROVIDER_GOOGLE;
 
 /** Google's default look (Android, and iOS with the Google provider). */
 const LIGHT_MAP_STYLE: MapStyleElement[] = [];
@@ -96,6 +107,8 @@ export function RouteMap({
   const region = regionForRoute(route);
   const map = useRef<MapView>(null);
   const [ready, setReady] = useState(false);
+  // Live traffic (green, orange and red roads) from Google or Apple. On by default; the button hides it.
+  const [traffic, setTraffic] = useState(true);
   const fitRoute = useCallback(() => {
     map.current?.fitToCoordinates(
       [route.origin, ...route.path, route.destination],
@@ -119,6 +132,8 @@ export function RouteMap({
     <View style={[styles.wrap, { height }, edgeToEdge && { borderRadius: 0 }]}>
       <MapView
         ref={map}
+        provider={PROVIDER}
+        showsTraffic={traffic}
         onMapReady={() => setReady(true)}
         loadingEnabled
         loadingIndicatorColor={C.primary}
@@ -202,6 +217,23 @@ export function RouteMap({
               web: "zoom_out_map",
             }}
             tintColor={C.text}
+            size={20}
+          />
+        </Pressable>
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel="Live traffic"
+          accessibilityState={{ checked: traffic }}
+          onPress={() => setTraffic((on) => !on)}
+          style={({ pressed }) => [styles.control, traffic && styles.controlOn, pressed && styles.pressed]}
+        >
+          <SymbolView
+            name={{
+              ios: "car.2.fill",
+              android: "traffic",
+              web: "traffic",
+            }}
+            tintColor={traffic ? C.onLime : C.text}
             size={20}
           />
         </Pressable>
@@ -303,6 +335,7 @@ const useStyles = themedStyles((C, t) => ({
     justifyContent: "center",
     boxShadow: t.shadow.float,
   },
+  controlOn: { backgroundColor: C.lime, borderColor: C.lime },
   wrap: { overflow: "hidden", borderRadius: 20, backgroundColor: C.field },
   routeBadge: {
     position: "absolute",
