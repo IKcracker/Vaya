@@ -294,7 +294,7 @@ function LocationRow() {
   const subtitle =
     location.status === "ready"
       ? location.city
-        ? `On · ${location.city}`
+        ? `On · ${location.place ?? location.city}`
         : "On"
       : location.status === "locating"
         ? "Finding you…"

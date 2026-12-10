@@ -135,6 +135,9 @@ export function normalizeConnectionError(error: unknown) {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12_000);
+  // A caller's own signal (for example a search that was typed over) cancels the request too.
+  init?.signal?.addEventListener('abort', () => controller.abort(), { once: true });
+  if (init?.signal?.aborted) controller.abort();
 
   try {
     const response = await fetch(`${API_URL}${path}`, {
@@ -193,6 +196,63 @@ export async function getRoutePreview(from: string, to: string) {
   const params = new URLSearchParams({ from, to });
   return request<{ route: RoutePreview | null; error?: string }>(
     `/api/public/route-preview?${params.toString()}`
+  );
+}
+
+export type PlaceSuggestion = {
+  id: string;
+  /** The place itself, for example "Polokwane". */
+  title: string;
+  /** Where it is, for example "Limpopo". May be empty. */
+  subtitle: string;
+  kind: 'town' | 'suburb' | 'place';
+};
+
+export type PlaceDetails = {
+  id: string;
+  location: RouteCoordinate;
+  town: string | null;
+  province: string | null;
+  address: string | null;
+};
+
+export type ReverseGeocode = {
+  town: string | null;
+  suburb: string | null;
+  province: string | null;
+  address: string | null;
+};
+
+/** Google place suggestions for what someone typed. `enabled: false` means the server has no Google key. */
+export async function getPlaceSuggestions(
+  input: { query: string; session: string; near?: RouteCoordinate | null },
+  signal?: AbortSignal
+) {
+  const params = new URLSearchParams({ q: input.query, session: input.session });
+  if (input.near) {
+    params.set('lat', input.near.latitude.toFixed(3));
+    params.set('lng', input.near.longitude.toFixed(3));
+  }
+  return request<{ enabled: boolean; suggestions: PlaceSuggestion[] }>(
+    `/api/public/places?${params.toString()}`,
+    { signal }
+  );
+}
+
+export async function getPlaceDetails(id: string, session: string) {
+  const params = new URLSearchParams({ id, session });
+  return request<{ enabled: boolean; place: PlaceDetails | null }>(
+    `/api/public/places/details?${params.toString()}`
+  );
+}
+
+export async function reverseGeocode(position: RouteCoordinate) {
+  const params = new URLSearchParams({
+    lat: position.latitude.toFixed(5),
+    lng: position.longitude.toFixed(5),
+  });
+  return request<{ enabled: boolean; location: ReverseGeocode | null }>(
+    `/api/public/places/reverse?${params.toString()}`
   );
 }
 
