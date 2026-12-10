@@ -6,17 +6,17 @@ export const VAYA = {
   mintStrong: '#D7F5E8',
   bg: '#F6F8F7',
   surface: '#FFFFFF',
-  text: '#101828',
-  muted: '#667085',
-  subtle: '#98A2B3',
-  line: '#E4E7EC',
-  soft: '#F2F4F7',
+  text: '#17120F',
+  muted: '#5F6963',
+  subtle: '#9AA29D',
+  line: '#E3E6DF',
+  soft: '#F0F2EC',
   danger: '#D92D20',
   warning: '#B54708',
   warningBg: '#FFFAEB',
   success: '#027A48',
   successBg: '#ECFDF3',
-  shadow: '#0C111D',
+  shadow: '#17120F',
 } as const;
 
 export const CARD_RADIUS = 16;

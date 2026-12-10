@@ -30,9 +30,9 @@ export function VehicleCard({
 }: Props) {
   const approved = vehicle.status === "Approved";
   const attention = ["Rejected", "Suspended"].includes(vehicle.status);
-  const statusColor = approved ? "#1765F3" : attention ? "#B42318" : "#9A6700";
+  const statusColor = approved ? "#1E7A45" : attention ? "#B42318" : "#9A6700";
   const statusBackground = approved
-    ? "#EAF2FF"
+    ? "#E6F5EA"
     : attention
       ? "#FFF1F0"
       : "#FFFAEB";

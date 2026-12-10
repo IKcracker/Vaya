@@ -1,46 +1,34 @@
 import { RetryButton } from "@/components/retry-button";
-import { SymbolView } from "expo-symbols";
-import { Design } from "@/constants/design";
-import { useMemo, useState, useCallback } from "react";
-import { useRouter, useFocusEffect } from "expo-router";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { AppIcon, type AppIconName } from "@/components/app-icon";
+import { ScreenHeader } from "@/components/ui/kit";
+import { Skeleton, enter } from "@/components/ui/motion";
+import { themedStyles, useColors } from "@/hooks/use-design";
+import { haptic } from "@/lib/haptics";
+import { useMemo, useState, useCallback, useEffect, useRef } from "react";
+import { useFocusEffect } from "expo-router";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { fetchMobileNotifications, MobileNotification } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const GREEN = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
+const DAY = 24 * 60 * 60 * 1000;
+const SNAP = { damping: 22, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.System };
+const TAB_PAD = 4;
+const TABS = [
+  { value: "all", label: "All" },
+  { value: "recent", label: "Last 24h" },
+] as const;
+type Tab = (typeof TABS)[number]["value"];
 
-function iconFor(kind: string) {
-  if (kind === "payment")
-    return { ios: "creditcard", android: "payments", web: "payments" } as const;
-  if (kind === "verification")
-    return {
-      ios: "checkmark.shield",
-      android: "verified_user",
-      web: "verified_user",
-    } as const;
-  return {
-    ios: "car",
-    android: "directions_car",
-    web: "directions_car",
-  } as const;
+function iconFor(kind: string): AppIconName {
+  if (kind === "payment") return "card";
+  if (kind === "verification") return "shield";
+  return "car";
 }
-function toneFor(kind: string) {
-  if (kind === "payment" || kind === "verification") return "#ECFDF3";
-  return "#FFF4E8";
+function isSuccessKind(kind: string) {
+  return kind === "payment" || kind === "verification";
 }
 function relative(value: string) {
   const diff = Math.max(0, Date.now() - new Date(value).getTime());
@@ -52,12 +40,13 @@ function relative(value: string) {
 }
 
 export default function NotificationsScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const [retryVersion, setRetryVersion] = useState(0);
-  const router = useRouter();
   const { session } = usePassengerAuth();
   const [items, setItems] = useState<MobileNotification[]>([]);
   const [loading, setLoading] = useState(Boolean(session));
-  const [tab, setTab] = useState<"all" | "recent">("all");
+  const [tab, setTab] = useState<Tab>("all");
   const [error, setError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
 
@@ -97,206 +86,250 @@ export default function NotificationsScreen() {
         ? items
         : items.filter(
             (item) =>
-              now - new Date(item.createdAt).getTime() < 24 * 60 * 60 * 1000,
+              now - new Date(item.createdAt).getTime() < DAY,
           ),
     [items, now, tab],
   );
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.page}>
-        <Header title="Notifications" onBack={() => router.back()} />
-        <View style={styles.tabs}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setTab("all")}
-            style={[styles.tab, tab === "all" && styles.tabActive]}
-          >
-            <Text
-              style={[styles.tabText, tab === "all" && styles.tabTextActive]}
-            >
-              All
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setTab("recent")}
-            style={[styles.tab, tab === "recent" && styles.tabActive]}
-          >
-            <Text
-              style={[styles.tabText, tab === "recent" && styles.tabTextActive]}
-            >
-              Last 24h
-            </Text>
-          </Pressable>
-        </View>
+      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+        <ScreenHeader title="Notifications" />
+        <Animated.View entering={enter(0)}>
+          <Tabs value={tab} onChange={setTab} />
+        </Animated.View>
         {loading ? (
-          <View style={styles.state}>
-            <ActivityIndicator color={GREEN} />
+          <View style={styles.list} accessibilityLabel="Loading notifications">
+            {[0, 1, 2, 3].map((slot) => (
+              <View key={slot}>
+                <View style={styles.row}>
+                  <Skeleton style={styles.skeletonIcon} />
+                  <View style={styles.flex}>
+                    <Skeleton style={styles.skeletonTitle} />
+                    <Skeleton style={styles.skeletonText} />
+                  </View>
+                </View>
+                {slot < 3 ? <View style={styles.divider} /> : null}
+              </View>
+            ))}
           </View>
         ) : error ? (
           <View style={styles.error}>
             <>
-              <Text style={styles.errorText}>{error}</Text>
+              <View style={styles.errorHead}>
+                <AppIcon name="alert" size={18} color={C.danger} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
               <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
             </>
           </View>
         ) : visible.length ? (
-          <View style={styles.list}>
-            {visible.map((item, index) => (
-              <View
-                key={item.id}
-                style={[
-                  styles.row,
-                  index < visible.length - 1 && styles.border,
-                ]}
-              >
-                <View
-                  style={[styles.icon, { backgroundColor: toneFor(item.kind) }]}
-                >
-                  <SymbolView
-                    name={iconFor(item.kind)}
-                    size={20}
-                    tintColor={GREEN}
-                  />
+          <Animated.View entering={enter(1)} style={styles.list}>
+            {visible.map((item, index) => {
+              const fresh = now - new Date(item.createdAt).getTime() < DAY;
+              const success = isSuccessKind(item.kind);
+              const when = relative(item.createdAt);
+              return (
+                <View key={item.id}>
+                  <View
+                    accessible
+                    accessibilityLabel={`${fresh ? "New. " : ""}${item.title}. ${item.text}. ${when}`}
+                    style={[styles.row, fresh && styles.rowFresh]}
+                  >
+                    <View style={[styles.icon, success ? styles.iconSuccess : styles.iconAccent]}>
+                      <AppIcon name={iconFor(item.kind)} size={18} color={success ? C.success : C.primary} />
+                    </View>
+                    <View style={styles.flex}>
+                      <Text style={[styles.rowTitle, fresh && styles.rowTitleFresh]}>{item.title}</Text>
+                      <Text style={styles.rowText}>{item.text}</Text>
+                    </View>
+                    <View style={styles.meta}>
+                      <Text style={[styles.time, fresh && styles.timeFresh]}>{when}</Text>
+                      {fresh ? <View style={styles.dot} /> : null}
+                    </View>
+                  </View>
+                  {index < visible.length - 1 ? <View style={styles.divider} /> : null}
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>{item.title}</Text>
-                  <Text style={styles.rowText}>{item.text}</Text>
-                </View>
-                <Text style={styles.time}>{relative(item.createdAt)}</Text>
-              </View>
-            ))}
-          </View>
+              );
+            })}
+          </Animated.View>
         ) : (
-          <View style={styles.state}>
+          <Animated.View entering={enter(1)} style={styles.state}>
+            <View style={styles.emptyIcon}>
+              <AppIcon name="bell" size={28} color={C.primary} />
+            </View>
             <Text style={styles.emptyTitle}>No notifications yet</Text>
             <Text style={styles.emptyText}>
               Trip, payment and verification updates will appear here.
             </Text>
-          </View>
+          </Animated.View>
         )}
       </ScrollView>
     </SafeAreaView>
   );
 }
-function Header({ title, onBack }: { title: string; onBack: () => void }) {
+
+/** All / Last 24h, with a fill that springs to the chosen tab. */
+function Tabs({ value, onChange }: { value: Tab; onChange: (value: Tab) => void }) {
+  const styles = useStyles();
+  const [width, setWidth] = useState(0);
+  const x = useSharedValue(0);
+  const placedFor = useRef(0);
+  const index = Math.max(
+    0,
+    TABS.findIndex((item) => item.value === value),
+  );
+  const segment = width > 0 ? (width - TAB_PAD * 2) / TABS.length : 0;
+
+  useEffect(() => {
+    if (!segment) return;
+    const target = index * segment;
+    if (placedFor.current !== segment) {
+      placedFor.current = segment;
+      x.set(target);
+    } else {
+      x.set(withSpring(target, SNAP));
+    }
+  }, [index, segment, x]);
+
+  const indicator = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+
   return (
-    <View style={styles.header}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        onPress={onBack}
-        style={styles.back}
-      >
-        <Text style={styles.backText}>‹</Text>
-      </Pressable>
-      <Text style={styles.title}>{title}</Text>
-      <View style={{ width: 38 }} />
+    <View
+      style={styles.tabs}
+      onLayout={(event) => {
+        const next = event.nativeEvent.layout.width;
+        if (Math.abs(next - width) > 0.5) setWidth(next);
+      }}
+    >
+      {segment ? (
+        <Animated.View pointerEvents="none" style={[styles.tabIndicator, { width: segment }, indicator]} />
+      ) : null}
+      {TABS.map((item) => {
+        const selected = item.value === value;
+        return (
+          <Pressable
+            key={item.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            onPress={() => {
+              if (!selected) haptic.select();
+              onChange(item.value);
+            }}
+            style={styles.tab}
+          >
+            <Text style={[styles.tabText, selected && styles.tabTextActive]}>{item.label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
   page: {
-    padding: 24,
+    paddingHorizontal: 20,
+    paddingTop: 8,
     paddingBottom: 40,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    minHeight: 48,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: {
-    color: TEXT,
-    fontSize: 29,
-    lineHeight: 43,
-    marginTop: -3,
-    flexShrink: 1,
-  },
-  title: { color: TEXT, fontSize: 26, fontWeight: "600", flexShrink: 1 },
   tabs: {
     marginTop: 16,
     flexDirection: "row",
-    backgroundColor: "#EEF2F0",
-    padding: 3,
-    borderRadius: 10,
-    height: 52,
+    backgroundColor: C.field,
+    padding: TAB_PAD,
+    borderRadius: 16,
+  },
+  tabIndicator: {
+    position: "absolute",
+    top: TAB_PAD,
+    bottom: TAB_PAD,
+    left: TAB_PAD,
+    borderRadius: 12,
+    backgroundColor: C.lime,
+    boxShadow: t.shadow.button,
   },
   tab: {
     flex: 1,
-    height: 52,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 8,
-    paddingVertical: 10,
+    borderRadius: 12,
   },
-  tabActive: { backgroundColor: GREEN },
-  tabText: { color: MUTED, fontSize: 14, fontWeight: "600", flexShrink: 1 },
-  tabTextActive: { color: "#FFFFFF" },
+  tabText: { color: C.muted, fontSize: 14, fontWeight: "600" },
+  tabTextActive: { color: C.onLime, fontWeight: "700" },
   list: {
-    marginTop: 12,
-    backgroundColor: SURFACE,
+    marginTop: 16,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
+    borderColor: C.border,
+    borderRadius: 24,
+    boxShadow: t.shadow.card,
     overflow: "hidden",
   },
   row: {
-    minHeight: 64,
+    minHeight: 72,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    padding: 11,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
   },
-  border: { borderBottomWidth: 1, borderBottomColor: LINE },
+  rowFresh: { backgroundColor: t.dark ? "rgba(255, 107, 44, 0.07)" : "rgba(255, 107, 44, 0.05)" },
+  divider: { height: 1, marginLeft: 66, backgroundColor: C.divider },
   icon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
-  iconText: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
-  rowTitle: { color: TEXT, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-  rowText: { color: MUTED, fontSize: 14, marginTop: 3, flexShrink: 1 },
-  time: { color: "#98A2B3", fontSize: 12, flexShrink: 1 },
+  iconAccent: { backgroundColor: C.limeSoft },
+  iconSuccess: { backgroundColor: C.successSoft },
+  rowTitle: { color: C.text, fontSize: 15, fontWeight: "600" },
+  rowTitleFresh: { fontWeight: "800" },
+  rowText: { color: C.muted, fontSize: 13.5, lineHeight: 19, marginTop: 2 },
+  meta: { alignItems: "flex-end", alignSelf: "flex-start", gap: 8, paddingTop: 2 },
+  time: { color: C.placeholder, fontSize: 12, fontWeight: "600" },
+  timeFresh: { color: C.primary, fontWeight: "700" },
+  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.lime },
+  skeletonIcon: { width: 40, height: 40, borderRadius: 14 },
+  skeletonTitle: { width: "50%", height: 14, borderRadius: 7 },
+  skeletonText: { width: "80%", height: 10, borderRadius: 5, marginTop: 8 },
   state: {
-    minHeight: 180,
+    minHeight: 260,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
   },
-  emptyTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
+  emptyIcon: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  emptyTitle: { color: C.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.4 },
   emptyText: {
-    color: MUTED,
+    color: C.muted,
     fontSize: 14,
+    lineHeight: 21,
     textAlign: "center",
-    marginTop: 4,
-    flexShrink: 1,
+    marginTop: 6,
+    maxWidth: 300,
   },
   error: {
-    marginTop: 12,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#FFF1F0",
+    marginTop: 16,
+    borderRadius: 20,
+    backgroundColor: C.dangerSoft,
     padding: 16,
   },
-  errorText: { color: "#B42318", fontSize: 14, flexShrink: 1 },
-});
+  errorHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  errorText: { flex: 1, color: C.danger, fontSize: 14, lineHeight: 20 },
+}));

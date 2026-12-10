@@ -1,18 +1,21 @@
 import { AppIcon } from "@/components/app-icon";
-import { RetryButton } from "@/components/retry-button";
+import { Badge, Button, ScreenHeader, type BadgeTone } from "@/components/ui/kit";
+import { enter } from "@/components/ui/motion";
 import { Design } from "@/constants/design";
+import { themedStyles, useColors } from "@/hooks/use-design";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -25,8 +28,6 @@ import {
 import { formatRand } from "@/lib/money";
 import { canReleaseReservation } from "@/lib/trip-state";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
-
-const C = Design.color;
 
 type Notice = { tone: "info" | "danger"; title: string; text: string };
 
@@ -48,6 +49,8 @@ function errorText(reason: unknown, fallback: string) {
 }
 
 export default function PaymentScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string }>();
@@ -263,7 +266,7 @@ export default function PaymentScreen() {
       <SafeAreaView style={styles.safe}>
         <View style={styles.centerState}>
           <ActivityIndicator color={C.primary} />
-          <Text style={styles.stateText}>Loading your booking…</Text>
+          <Text style={styles.loadingText}>Loading your booking…</Text>
         </View>
       </SafeAreaView>
     );
@@ -273,22 +276,26 @@ export default function PaymentScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.centerState}>
-          <Text style={styles.stateTitle}>Sign in to pay</Text>
-          <Text style={styles.stateText}>
-            Sign in to the account you booked with to pay for this trip.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              router.push({
-                pathname: "/auth",
-                params: { next: `/payment/${encodeURIComponent(bookingId)}` },
-              })
-            }
-            style={({ pressed }) => [styles.primary, styles.stateButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.primaryText}>Sign in</Text>
-          </Pressable>
+          <Animated.View entering={enter(0)} style={styles.stateCard}>
+            <View style={styles.stateIcon}>
+              <AppIcon name="wallet" size={24} color={C.primary} />
+            </View>
+            <Text style={styles.stateTitle}>Sign in to pay</Text>
+            <Text style={styles.stateText}>
+              Sign in to the account you booked with to pay for this trip.
+            </Text>
+            <Button
+              label="Sign in"
+              arrow
+              onPress={() =>
+                router.push({
+                  pathname: "/auth",
+                  params: { next: `/payment/${encodeURIComponent(bookingId)}` },
+                })
+              }
+              style={styles.stateButton}
+            />
+          </Animated.View>
         </View>
       </SafeAreaView>
     );
@@ -298,16 +305,20 @@ export default function PaymentScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.centerState}>
-          <Text style={styles.stateTitle}>We couldn&apos;t load this booking</Text>
-          <Text style={styles.stateText}>{loadError || "Please try again."}</Text>
-          <RetryButton center onPress={() => setRetryVersion((value) => value + 1)} />
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.replace("/trips")}
-            style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.textButtonText}>Back to my trips</Text>
-          </Pressable>
+          <Animated.View entering={enter(0)} style={styles.stateCard}>
+            <View style={styles.stateIcon}>
+              <AppIcon name="ticket" size={24} color={C.primary} />
+            </View>
+            <Text style={styles.stateTitle}>We couldn&apos;t load this booking</Text>
+            <Text style={styles.stateText}>{loadError || "Please try again."}</Text>
+            <Button
+              label="Try again"
+              variant="outline"
+              onPress={() => setRetryVersion((value) => value + 1)}
+              style={styles.stateButton}
+            />
+            <TextLink label="Back to my trips" onPress={() => router.replace("/trips")} />
+          </Animated.View>
         </View>
       </SafeAreaView>
     );
@@ -322,29 +333,25 @@ export default function PaymentScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.centerState}>
-          <View style={[styles.stateIcon, { backgroundColor: "#EEF1F6" }]}>
-            <AppIcon name="ticket" color={C.muted} size={26} />
-          </View>
-          <Text style={styles.stateTitle}>{cancelled ? "Booking cancelled" : "This trip has ended"}</Text>
-          <Text style={styles.stateText}>
-            {paid
-              ? "This trip was cancelled after you paid. Contact Vaya support and we'll help with your refund."
-              : cancelled
-                ? `Your seats on ${booking.trip.route} were released. You weren't charged.`
-                : "This reservation closed before it was paid, so it can no longer be paid."}
-          </Text>
-          {paid ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push("/help-support")} style={({ pressed }) => [styles.primary, styles.stateButton, pressed && styles.pressed]}>
-              <Text style={styles.primaryText}>Contact support</Text>
-            </Pressable>
-          ) : (
-            <Pressable accessibilityRole="button" onPress={() => router.push("/search")} style={({ pressed }) => [styles.primary, styles.stateButton, pressed && styles.pressed]}>
-              <Text style={styles.primaryText}>Find another ride</Text>
-            </Pressable>
-          )}
-          <Pressable accessibilityRole="button" onPress={() => router.replace("/trips")} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
-            <Text style={styles.textButtonText}>Back to my trips</Text>
-          </Pressable>
+          <Animated.View entering={enter(0)} style={styles.stateCard}>
+            <View style={[styles.stateIcon, styles.stateIconMuted]}>
+              <AppIcon name="ticket" color={C.muted} size={24} />
+            </View>
+            <Text style={styles.stateTitle}>{cancelled ? "Booking cancelled" : "This trip has ended"}</Text>
+            <Text style={styles.stateText}>
+              {paid
+                ? "This trip was cancelled after you paid. Contact Vaya support and we'll help with your refund."
+                : cancelled
+                  ? `Your seats on ${booking.trip.route} were released. You weren't charged.`
+                  : "This reservation closed before it was paid, so it can no longer be paid."}
+            </Text>
+            {paid ? (
+              <Button label="Contact support" arrow onPress={() => router.push("/help-support")} style={styles.stateButton} />
+            ) : (
+              <Button label="Find another ride" icon="search" arrow onPress={() => router.push("/search")} style={styles.stateButton} />
+            )}
+            <TextLink label="Back to my trips" onPress={() => router.replace("/trips")} />
+          </Animated.View>
         </View>
       </SafeAreaView>
     );
@@ -353,329 +360,490 @@ export default function PaymentScreen() {
   if (paid) {
     return (
       <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.successPage}>
-          <View style={[styles.stateIcon, { backgroundColor: C.successSoft }]}>
-            <Text style={styles.successMark}>✓</Text>
-          </View>
-          <Text style={styles.successTitle}>You&apos;re booked</Text>
-          <Text style={styles.stateText}>
-            Payment received. Your {seatsLabel} on this trip {booking.seats === 1 ? "is" : "are"} confirmed.
-          </Text>
-
-          <View style={[styles.card, styles.fullWidth]}>
-            <Text style={styles.route}>{booking.trip.route}</Text>
-            <View style={styles.metaRow}>
-              <AppIcon name="clock" size={17} color={C.muted} />
-              <Text style={styles.metaText}>{departure}</Text>
+        <ScrollView contentContainerStyle={styles.successPage} showsVerticalScrollIndicator={false}>
+          <Animated.View entering={enter(0)} style={styles.successHalo}>
+            <View style={styles.successIcon}>
+              <AppIcon name="check" size={30} color={C.surface} />
             </View>
-            <View style={styles.divider} />
-            <LineItem label={`${seatsLabel} × ${perSeat}`} value={booking.amount} />
-            <LineItem label="Total paid" value={booking.amount} strong />
-          </View>
-          <Text style={styles.reference}>Booking {booking.id}</Text>
+          </Animated.View>
+          <Animated.View entering={enter(1)} style={styles.successCopy}>
+            <Text style={styles.successTitle} accessibilityRole="header">You&apos;re booked</Text>
+            <Text style={styles.successText}>
+              Payment received. Your {seatsLabel} on this trip {booking.seats === 1 ? "is" : "are"} confirmed.
+            </Text>
+          </Animated.View>
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.replace({ pathname: "/trip-progress/[id]", params: { id: booking.trip.id } })}
-            style={({ pressed }) => [styles.primary, styles.fullWidth, pressed && styles.pressed]}
-          >
-            <Text style={styles.primaryText}>View my trip</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.replace("/trips")} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
-            <Text style={styles.textButtonText}>All my trips</Text>
-          </Pressable>
+          <Animated.View entering={enter(2)} style={styles.stretch}>
+            <ReceiptCard
+              status="Paid"
+              tone="success"
+              caption="Amount paid"
+              amount={booking.amount}
+              route={booking.trip.route}
+              departure={departure}
+            >
+              <LineItem label={`${seatsLabel} × ${perSeat}`} value={booking.amount} />
+              <View style={styles.divider} />
+              <LineItem label="Total paid" value={booking.amount} strong />
+            </ReceiptCard>
+            <Text style={styles.reference}>Booking {booking.id}</Text>
+          </Animated.View>
+
+          <Animated.View entering={enter(3)} style={styles.stretch}>
+            <Button
+              label="View my trip"
+              arrow
+              onPress={() => router.replace({ pathname: "/trip-progress/[id]", params: { id: booking.trip.id } })}
+              style={styles.successButton}
+            />
+            <TextLink label="All my trips" onPress={() => router.replace("/trips")} />
+          </Animated.View>
         </ScrollView>
       </SafeAreaView>
     );
   }
 
   const disabled = initializing || releasing;
+  // The pay button gets `loading={initializing}`, which also disables it, so
+  // it stays inactive for exactly `disabled || watching` as before.
   const showWaiting = Boolean(pendingReference) && !watching && !notice;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          hitSlop={8}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/trips"))}
-          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-        >
-          <AppIcon name="back" size={22} color={C.text} />
-        </Pressable>
-        <Text style={styles.headerTitle} accessibilityRole="header">Checkout</Text>
-        <View style={styles.back} />
+        <ScreenHeader title="Checkout" fallback="/trips" />
       </View>
 
       <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-        <View style={styles.reservedBanner}>
-          <AppIcon name="clock" size={18} color={C.warning} />
-          <Text style={styles.reservedText}>
-            Your seats are reserved. Pay to confirm your booking.
-          </Text>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.eyebrow}>YOUR TRIP</Text>
-          <Text style={styles.route}>{booking.trip.route}</Text>
-          <View style={styles.metaRow}>
-            <AppIcon name="clock" size={17} color={C.muted} />
-            <Text style={styles.metaText}>{departure}</Text>
-          </View>
-          <View style={styles.divider} />
-          <LineItem label={`${seatsLabel} × ${perSeat}`} value={booking.amount} />
-          <View style={styles.divider} />
-          <LineItem label="Total" value={booking.amount} strong />
-        </View>
+        <Animated.View entering={enter(0)}>
+          <ReceiptCard
+            status="Due"
+            tone="warning"
+            caption="Amount due"
+            amount={booking.amount}
+            route={booking.trip.route}
+            departure={departure}
+            note={
+              <View style={styles.reserved}>
+                <View style={styles.reservedIcon}>
+                  <AppIcon name="clock" size={15} color={C.primary} />
+                </View>
+                <Text style={styles.reservedText}>
+                  Your seats are reserved. Pay to confirm your booking.
+                </Text>
+              </View>
+            }
+          >
+            <LineItem label={`${seatsLabel} × ${perSeat}`} value={booking.amount} />
+            <View style={styles.divider} />
+            <LineItem label="Total" value={booking.amount} strong />
+          </ReceiptCard>
+        </Animated.View>
 
         {watching ? (
-          <View style={[styles.status, styles.statusInfo]} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={C.primary} />
-            <View style={styles.statusCopy}>
-              <Text style={styles.statusTitle}>Confirming your payment…</Text>
-              <Text style={styles.statusText}>This usually takes a few seconds.</Text>
-            </View>
-          </View>
+          <StatusCard
+            tone="info"
+            live
+            icon={<ActivityIndicator color={C.primary} />}
+            title="Confirming your payment…"
+            text="This usually takes a few seconds."
+          />
         ) : notice ? (
-          <View style={[styles.status, notice.tone === "danger" ? styles.statusDanger : styles.statusInfo]} accessibilityLiveRegion="polite">
-            <View style={styles.statusCopy}>
-              <Text style={[styles.statusTitle, notice.tone === "danger" && { color: C.danger }]}>{notice.title}</Text>
-              <Text style={styles.statusText}>{notice.text}</Text>
-              {pendingReference && notice.tone === "info" ? (
-                <Pressable accessibilityRole="button" onPress={() => void watchPayment(pendingReference)} style={({ pressed }) => [styles.inlineButton, pressed && styles.pressed]}>
-                  <Text style={styles.inlineButtonText}>Check again</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          </View>
+          <StatusCard
+            tone={notice.tone}
+            live
+            icon={notice.tone === "danger" ? <AlertIcon /> : <AppIcon name="clock" size={18} color={C.primaryDark} />}
+            title={notice.title}
+            text={notice.text}
+          >
+            {pendingReference && notice.tone === "info" ? (
+              <InlineLink label="Check again" onPress={() => void watchPayment(pendingReference)} />
+            ) : null}
+          </StatusCard>
         ) : showWaiting && pendingReference ? (
-          <View style={[styles.status, styles.statusInfo]}>
-            <View style={styles.statusCopy}>
-              <Text style={styles.statusTitle}>Already paid?</Text>
-              <Text style={styles.statusText}>
-                If you finished paying on PayFast, check for confirmation instead of paying again.
-              </Text>
-              <Pressable accessibilityRole="button" onPress={() => void watchPayment(pendingReference)} style={({ pressed }) => [styles.inlineButton, pressed && styles.pressed]}>
-                <Text style={styles.inlineButtonText}>Check payment status</Text>
-              </Pressable>
-            </View>
-          </View>
+          <StatusCard
+            tone="info"
+            icon={<AppIcon name="wallet" size={18} color={C.primaryDark} />}
+            title="Already paid?"
+            text="If you finished paying on PayFast, check for confirmation instead of paying again."
+          >
+            <InlineLink label="Check payment status" onPress={() => void watchPayment(pendingReference)} />
+          </StatusCard>
         ) : null}
 
         {error ? (
-          <View style={[styles.status, styles.statusDanger]} accessibilityLiveRegion="polite">
-            <View style={styles.statusCopy}>
-              <Text style={[styles.statusTitle, { color: C.danger }]}>Something went wrong</Text>
-              <Text style={styles.statusText}>{error}</Text>
-            </View>
-          </View>
+          <StatusCard tone="danger" live icon={<AlertIcon />} title="Something went wrong" text={error} />
         ) : null}
 
-        <View style={styles.method}>
-          <View style={styles.methodIcon}>
-            <AppIcon name="shield" size={22} color={C.primary} />
+        <Animated.View entering={enter(1)} style={styles.trust}>
+          <View style={styles.trustIcon}>
+            <AppIcon name="lock" size={18} color={C.success} />
           </View>
-          <View style={styles.statusCopy}>
-            <Text style={styles.methodTitle}>Pay securely with PayFast</Text>
-            <Text style={styles.methodText}>
+          <View style={styles.flex}>
+            <Text style={styles.trustTitle}>Pay securely with PayFast</Text>
+            <Text style={styles.trustText}>
               Card, Instant EFT and other South African payment methods. You&apos;ll pay on PayFast&apos;s secure page; Vaya never sees your card details.
             </Text>
           </View>
-        </View>
+          <AppIcon name="shield" size={18} color={C.primary} />
+        </Animated.View>
 
-        {canReleaseReservation(booking, now) ? (
-          <View style={styles.release}>
-            {confirmRelease ? (
-              <>
-                <Text style={styles.releaseText}>
-                  Release your {seatsLabel}? Other passengers will be able to book {booking.seats === 1 ? "it" : "them"}.
-                </Text>
-                <View style={styles.releaseActions}>
-                  <Pressable accessibilityRole="button" disabled={releasing} onPress={() => setConfirmRelease(false)} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
-                    <Text style={styles.secondaryText}>Keep seats</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" disabled={releasing} onPress={() => void releaseReservation()} style={({ pressed }) => [styles.secondary, styles.secondaryDanger, pressed && styles.pressed]}>
-                    {releasing ? <ActivityIndicator color={C.danger} /> : <Text style={[styles.secondaryText, { color: C.danger }]}>Release seats</Text>}
-                  </Pressable>
+        <Animated.View entering={enter(2)}>
+          {canReleaseReservation(booking, now) ? (
+            <View style={styles.release}>
+              {confirmRelease ? (
+                <View style={styles.releaseCard}>
+                  <Text style={styles.releaseText}>
+                    Release your {seatsLabel}? Other passengers will be able to book {booking.seats === 1 ? "it" : "them"}.
+                  </Text>
+                  <View style={styles.releaseActions}>
+                    <Button
+                      label="Keep seats"
+                      variant="outline"
+                      disabled={releasing}
+                      onPress={() => setConfirmRelease(false)}
+                      style={styles.releaseButton}
+                    />
+                    <Button
+                      label="Release seats"
+                      variant="danger"
+                      loading={releasing}
+                      onPress={() => void releaseReservation()}
+                      style={styles.releaseButton}
+                    />
+                  </View>
                 </View>
-              </>
-            ) : (
-              <Pressable accessibilityRole="button" disabled={disabled} onPress={() => setConfirmRelease(true)} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
-                <Text style={styles.textButtonText}>Plans changed? Release my seats</Text>
-              </Pressable>
-            )}
-          </View>
-        ) : (
-          <Pressable accessibilityRole="button" onPress={() => router.push("/help-support")} style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
-            <Text style={styles.textButtonText}>Need help with this booking?</Text>
-          </Pressable>
-        )}
+              ) : (
+                <TextLink label="Plans changed? Release my seats" disabled={disabled} onPress={() => setConfirmRelease(true)} />
+              )}
+            </View>
+          ) : (
+            <TextLink label="Need help with this booking?" onPress={() => router.push("/help-support")} />
+          )}
 
-        <Text style={styles.reference}>Booking {booking.id}</Text>
+          <Text style={styles.reference}>Booking {booking.id}</Text>
+        </Animated.View>
       </ScrollView>
 
       <View style={[styles.payBar, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
-        <View>
-          <Text style={styles.payBarLabel}>Total</Text>
-          <Text style={styles.payBarTotal}>{booking.amount}</Text>
+        <View style={styles.payBarInner}>
+          <View>
+            <Text style={styles.payBarLabel}>Total</Text>
+            <Text style={styles.payBarTotal}>{booking.amount}</Text>
+          </View>
+          <Button
+            label="Pay with PayFast"
+            icon="lock"
+            accessibilityLabel={`Pay ${booking.amount} with PayFast`}
+            loading={initializing}
+            disabled={releasing || watching}
+            onPress={() => void startCheckout()}
+            style={styles.payButton}
+          />
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Pay ${booking.amount} with PayFast`}
-          accessibilityState={{ disabled: disabled || watching, busy: initializing }}
-          disabled={disabled || watching}
-          onPress={() => void startCheckout()}
-          style={({ pressed }) => [
-            styles.primary,
-            styles.payButton,
-            (disabled || watching) && styles.primaryDisabled,
-            pressed && styles.pressed,
-          ]}
-        >
-          {initializing ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.primaryText}>Pay with PayFast</Text>
-          )}
-        </Pressable>
       </View>
     </SafeAreaView>
   );
 }
 
-function LineItem({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+/**
+ * The booking as a receipt: the amount is the hero number, then the trip, and
+ * the line items below a perforated tear line.
+ */
+function ReceiptCard({ status, tone, caption, amount, route, departure, note, children }: {
+  status: string;
+  tone: BadgeTone;
+  caption: string;
+  amount: string;
+  route: string;
+  departure: string;
+  note?: ReactNode;
+  children: ReactNode;
+}) {
+  const styles = useStyles();
+  const C = useColors();
   return (
-    <View style={styles.lineItem}>
-      <Text style={[styles.lineLabel, strong && styles.lineStrong]}>{label}</Text>
-      <Text style={[styles.lineValue, strong && styles.lineStrong]}>{value}</Text>
+    <View style={styles.receipt}>
+      <View style={styles.receiptGlow} pointerEvents="none" />
+      <View style={styles.receiptTop}>
+        <View style={styles.receiptHead}>
+          <View style={styles.receiptEyebrow}>
+            <View style={styles.receiptIcon}>
+              <AppIcon name="ticket" color={C.primary} size={15} />
+            </View>
+            <Text style={styles.receiptLabel}>YOUR TRIP</Text>
+          </View>
+          <Badge label={status} tone={tone} />
+        </View>
+        <Text style={styles.amountCaption}>{caption}</Text>
+        <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>
+          {amount}
+        </Text>
+        <Text style={styles.receiptRoute}>{route}</Text>
+        <View style={styles.receiptDateRow}>
+          <AppIcon name="calendar" color={C.muted} size={14} />
+          <Text style={styles.receiptDate}>{departure}</Text>
+        </View>
+        {note}
+      </View>
+      <View style={styles.perforation} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <View style={[styles.notch, styles.notchLeft]} />
+        <View style={styles.dashes} />
+        <View style={[styles.notch, styles.notchRight]} />
+      </View>
+      <View style={styles.receiptBottom}>{children}</View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+function LineItem({ label, value, strong = false }: {
+  label: string;
+  value: string;
+  strong?: boolean;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={styles.lineItem}>
+      <Text style={[styles.lineLabel, strong && styles.lineLabelStrong]}>{label}</Text>
+      <Text style={[styles.lineValue, strong && styles.lineValueStrong]}>{value}</Text>
+    </View>
+  );
+}
+
+/** Tinted notice for payment progress, PayFast results and errors. */
+function StatusCard({ tone, icon, title, text, live = false, children }: {
+  tone: "info" | "danger";
+  icon: ReactNode;
+  title: string;
+  text: string;
+  live?: boolean;
+  children?: ReactNode;
+}) {
+  const styles = useStyles();
+  const danger = tone === "danger";
+  return (
+    <Animated.View
+      entering={enter(1)}
+      style={[styles.status, danger ? styles.statusDanger : styles.statusInfo]}
+      accessibilityLiveRegion={live ? "polite" : undefined}
+    >
+      <View style={styles.statusIcon}>{icon}</View>
+      <View style={styles.flex}>
+        <Text style={[styles.statusTitle, danger && styles.statusTitleDanger]}>{title}</Text>
+        <Text style={styles.statusText}>{text}</Text>
+        {children}
+      </View>
+    </Animated.View>
+  );
+}
+
+function AlertIcon() {
+  const C = useColors();
+  return <AppIcon name="alert" color={C.danger} size={20} />;
+}
+
+/** Accent text action with an arrow, used inside status notices. */
+function InlineLink({ label, onPress }: { label: string; onPress: () => void }) {
+  const styles = useStyles();
+  const C = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.inlineLink, pressed && styles.pressed]}
+    >
+      <Text style={styles.linkText}>{label}</Text>
+      <AppIcon name="arrow" size={16} color={C.primary} />
+    </Pressable>
+  );
+}
+
+/** Centred accent text button for secondary actions. */
+function TextLink({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const styles = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.textLink, disabled && styles.textLinkDisabled, pressed && styles.pressed]}
+    >
+      <Text style={styles.linkText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const useStyles = themedStyles((C, t) => ({
   safe: { flex: 1, backgroundColor: C.background },
-  page: { ...Design.page, paddingTop: 4, paddingBottom: 32 },
+  flex: { flex: 1 },
+  stretch: { alignSelf: "stretch" },
   pressed: { opacity: 0.75 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+  header: { ...Design.page, paddingTop: 4, paddingBottom: 4 },
+  page: { ...Design.page, paddingTop: 10, paddingBottom: 32 },
+
+  // Full-screen states
+  centerState: { flex: 1, paddingHorizontal: 20, alignItems: "center", justifyContent: "center" },
+  loadingText: { color: C.muted, fontSize: 14, marginTop: 12 },
+  stateCard: {
     width: "100%",
-    maxWidth: 600,
-    alignSelf: "center",
+    maxWidth: 440,
+    alignItems: "center",
+    padding: 24,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
   },
-  back: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  headerTitle: { color: C.text, fontSize: 17, fontWeight: "700" },
-  centerState: { flex: 1, paddingHorizontal: 28, alignItems: "center", justifyContent: "center" },
-  stateIcon: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", marginBottom: 6 },
-  stateTitle: { color: C.text, fontSize: 22, fontWeight: "700", marginTop: 12, textAlign: "center" },
-  stateText: { color: C.muted, fontSize: 15, lineHeight: 22, textAlign: "center", marginTop: 8, maxWidth: 320 },
-  stateButton: { alignSelf: "stretch", marginTop: 24 },
-  reservedBanner: {
+  stateIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.limeSoft, alignItems: "center", justifyContent: "center" },
+  stateIconMuted: { backgroundColor: C.field },
+  stateTitle: { color: C.text, fontSize: 20, fontWeight: "800", letterSpacing: -0.5, marginTop: 16, textAlign: "center" },
+  stateText: { color: C.muted, fontSize: 14, lineHeight: 21, textAlign: "center", marginTop: 8, maxWidth: 320 },
+  stateButton: { alignSelf: "stretch", marginTop: 22 },
+
+  // Receipt card
+  receipt: {
+    alignSelf: "stretch",
+    borderRadius: 28,
+    overflow: "hidden",
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  receiptGlow: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 220,
+    backgroundImage: `radial-gradient(circle at 100% 0%, rgba(255, 107, 44, ${t.dark ? 0.22 : 0.14}) 0%, rgba(255, 107, 44, 0) 62%)`,
+  },
+  receiptTop: { padding: 20, paddingBottom: 18 },
+  receiptHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  receiptEyebrow: { flexDirection: "row", alignItems: "center", gap: 9 },
+  receiptIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: C.limeSoft, alignItems: "center", justifyContent: "center" },
+  receiptLabel: { color: C.muted, fontSize: 12, fontWeight: "800", letterSpacing: 1.2 },
+  amountCaption: { color: C.muted, fontSize: 13, fontWeight: "600", marginTop: 22 },
+  amount: {
+    color: C.text,
+    fontSize: 48,
+    lineHeight: 56,
+    fontWeight: "800",
+    letterSpacing: -1.8,
+    marginTop: 2,
+    fontVariant: ["tabular-nums"],
+  },
+  receiptRoute: { color: C.text, fontSize: 16, lineHeight: 22, fontWeight: "700", letterSpacing: -0.2, marginTop: 10 },
+  receiptDateRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 6 },
+  receiptDate: { color: C.muted, fontSize: 13, flexShrink: 1 },
+  perforation: { flexDirection: "row", alignItems: "center", height: 22 },
+  notch: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.background, borderWidth: 1, borderColor: C.border },
+  notchLeft: { marginLeft: -12 },
+  notchRight: { marginRight: -12 },
+  dashes: { flex: 1, height: 0, borderTopWidth: 1.5, borderStyle: "dashed", borderColor: C.border, marginHorizontal: 6 },
+  receiptBottom: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 18 },
+  reserved: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: C.warningSoft,
-    borderRadius: Design.radius.control,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 14,
+    marginTop: 16,
+    padding: 10,
+    paddingRight: 14,
+    borderRadius: 16,
+    backgroundColor: C.limeSoft,
   },
-  reservedText: { flex: 1, color: "#7A2E0E", fontSize: 14, lineHeight: 20, fontWeight: "600" },
-  card: {
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: Design.radius.card,
-    padding: 20,
-    boxShadow: Design.shadow.card,
-  },
-  fullWidth: { alignSelf: "stretch", marginTop: 24 },
-  eyebrow: { color: C.muted, fontSize: 12, fontWeight: "700", letterSpacing: 1 },
-  route: { color: C.navy, fontSize: 22, lineHeight: 28, fontWeight: "800", letterSpacing: -0.4, marginTop: 6 },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
-  metaText: { color: C.muted, fontSize: 15, flexShrink: 1 },
-  divider: { height: 1, backgroundColor: C.border, marginVertical: 14 },
-  lineItem: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingVertical: 4 },
-  lineLabel: { color: C.muted, fontSize: 15, flexShrink: 1 },
-  lineValue: { color: C.text, fontSize: 15, fontWeight: "600" },
-  lineStrong: { color: C.text, fontSize: 17, fontWeight: "800" },
-  status: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    borderRadius: Design.radius.control,
-    borderWidth: 1,
-    padding: 16,
-    marginTop: 14,
-  },
-  statusInfo: { backgroundColor: C.primarySoft, borderColor: "#CFE0FF" },
-  statusDanger: { backgroundColor: C.dangerSoft, borderColor: "#FECDCA" },
-  statusCopy: { flex: 1 },
-  statusTitle: { color: C.text, fontSize: 15, fontWeight: "700" },
-  statusText: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 4 },
-  inlineButton: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: 4 },
-  inlineButtonText: { color: C.primaryDark, fontSize: 15, fontWeight: "700" },
-  method: {
+  reservedIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
+  reservedText: { flex: 1, color: C.text, fontSize: 13.5, lineHeight: 19, fontWeight: "600" },
+
+  // Line items
+  lineItem: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingVertical: 6 },
+  lineLabel: { color: C.muted, fontSize: 14, flexShrink: 1 },
+  lineLabelStrong: { color: C.text, fontSize: 16, fontWeight: "800" },
+  lineValue: { color: C.text, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  lineValueStrong: { fontSize: 22, fontWeight: "800", letterSpacing: -0.6 },
+  divider: { height: 1, backgroundColor: C.divider, marginVertical: 8 },
+
+  // Status notices
+  status: { flexDirection: "row", alignItems: "flex-start", gap: 12, borderRadius: 22, padding: 16, marginTop: 16 },
+  statusInfo: { backgroundColor: C.limeSoft },
+  statusDanger: { backgroundColor: C.dangerSoft },
+  statusIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
+  statusTitle: { color: C.text, fontSize: 15, fontWeight: "800", marginTop: 1 },
+  statusTitleDanger: { color: C.danger },
+  statusText: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  inlineLink: { alignSelf: "flex-start", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  linkText: { color: C.primary, fontSize: 14, fontWeight: "700", textAlign: "center" },
+
+  // Security note
+  trust: {
     flexDirection: "row",
     gap: 14,
     alignItems: "flex-start",
-    marginTop: 14,
+    marginTop: 16,
     padding: 16,
-    borderRadius: Design.radius.control,
+    borderRadius: Design.radius.card,
     backgroundColor: C.surface,
     borderWidth: 1,
     borderColor: C.border,
   },
-  methodIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
-  methodTitle: { color: C.text, fontSize: 15, fontWeight: "700" },
-  methodText: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 4 },
-  release: { marginTop: 18 },
+  trustIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: C.successSoft, alignItems: "center", justifyContent: "center" },
+  trustTitle: { color: C.text, fontSize: 15, fontWeight: "700", marginTop: 1 },
+  trustText: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
+
+  // Release / help
+  release: { marginTop: 12 },
+  releaseCard: {
+    marginTop: 6,
+    padding: 18,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
   releaseText: { color: C.text, fontSize: 15, lineHeight: 22, textAlign: "center" },
-  releaseActions: { flexDirection: "row", gap: 10, marginTop: 12 },
-  textButton: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 10, paddingHorizontal: 12 },
-  textButtonText: { color: C.primaryDark, fontSize: 15, fontWeight: "600" },
-  reference: { color: C.muted, fontSize: 13, textAlign: "center", marginTop: 16 },
+  releaseActions: { flexDirection: "row", gap: 10, marginTop: 14 },
+  releaseButton: { flex: 1, paddingHorizontal: 14 },
+  textLink: { minHeight: 44, alignItems: "center", justifyContent: "center", alignSelf: "center", marginTop: 10, paddingHorizontal: 12 },
+  textLinkDisabled: { opacity: 0.45 },
+  reference: { color: C.muted, fontSize: 12, textAlign: "center", marginTop: 14, fontVariant: ["tabular-nums"] },
+
+  // Sticky pay bar
   payBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    paddingHorizontal: 20,
     paddingTop: 12,
     backgroundColor: C.surface,
     borderTopWidth: 1,
     borderTopColor: C.border,
   },
-  payBarLabel: { color: C.muted, fontSize: 13, fontWeight: "600" },
-  payBarTotal: { color: C.navy, fontSize: 24, fontWeight: "800", letterSpacing: -0.4 },
-  primary: {
-    minHeight: 52,
-    borderRadius: 14,
-    backgroundColor: C.primary,
+  payBarInner: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    gap: 16,
+    paddingHorizontal: 20,
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
   },
+  payBarLabel: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  payBarTotal: { color: C.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.6, fontVariant: ["tabular-nums"] },
   payButton: { flex: 1 },
-  primaryDisabled: { backgroundColor: "#9DBDF8" },
-  primaryText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
-  secondary: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: C.border,
-    backgroundColor: C.surface,
+
+  // Paid
+  successPage: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingVertical: 32,
     alignItems: "center",
     justifyContent: "center",
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
   },
-  secondaryDanger: { borderColor: "#FECDCA" },
-  secondaryText: { color: C.text, fontSize: 15, fontWeight: "600" },
-  successPage: { flexGrow: 1, paddingHorizontal: 24, paddingVertical: 32, alignItems: "center", justifyContent: "center", width: "100%", maxWidth: 600, alignSelf: "center" },
-  successMark: { color: C.success, fontSize: 30, fontWeight: "700" },
-  successTitle: { color: C.text, fontSize: 26, fontWeight: "800", letterSpacing: -0.4, marginTop: 12 },
-});
+  successHalo: { width: 96, height: 96, borderRadius: 48, backgroundColor: C.successSoft, alignItems: "center", justifyContent: "center" },
+  successIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.success, alignItems: "center", justifyContent: "center" },
+  successCopy: { alignItems: "center" },
+  successTitle: { color: C.text, fontSize: 30, lineHeight: 36, fontWeight: "800", letterSpacing: -1, marginTop: 18, textAlign: "center" },
+  successText: { color: C.muted, fontSize: 15, lineHeight: 22, textAlign: "center", marginTop: 8, maxWidth: 320, marginBottom: 24 },
+  successButton: { alignSelf: "stretch", marginTop: 24 },
+}));

@@ -1,18 +1,21 @@
 import { RetryButton } from "@/components/retry-button";
-import { Design } from "@/constants/design";
+import { AppIcon } from "@/components/app-icon";
+import { IconButton } from "@/components/ui/kit";
+import { PressableScale, Skeleton } from "@/components/ui/motion";
+import { themedStyles, useColors } from "@/hooks/use-design";
+import { haptic } from "@/lib/haptics";
 import { useState, useCallback, useRef, type ComponentRef } from "react";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import Animated, { Easing, FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -22,12 +25,13 @@ import {
 } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const GREEN = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
+const BUBBLE_IN = FadeInDown.duration(280).easing(Easing.out(Easing.quad)).reduceMotion(ReduceMotion.System);
+const SKELETON_BUBBLES = [
+  { mine: false, width: "62%" },
+  { mine: true, width: "48%" },
+  { mine: false, width: "40%" },
+  { mine: true, width: "70%" },
+] as const;
 
 function timeLabel(value: string) {
   return new Intl.DateTimeFormat("en-ZA", {
@@ -37,7 +41,19 @@ function timeLabel(value: string) {
   }).format(new Date(value));
 }
 
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
 export default function ConversationScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string }>();
@@ -150,23 +166,35 @@ export default function ConversationScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            style={styles.back}
-          >
-            <Text style={styles.backText}>‹</Text>
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>{name}</Text>
-            <Text style={styles.route}>{route}</Text>
+          <IconButton icon="back" accessibilityLabel="Go back" onPress={() => router.back()} />
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initials(name)}</Text>
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.title} numberOfLines={1}>
+              {name}
+            </Text>
+            {route ? (
+              <Text style={styles.route} numberOfLines={1}>
+                {route}
+              </Text>
+            ) : null}
           </View>
         </View>
 
         {loading ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={GREEN} />
+          <View style={styles.loading} accessibilityLabel="Loading conversation">
+            {SKELETON_BUBBLES.map((bubble, slot) => (
+              <View key={slot} style={[styles.bubbleRow, bubble.mine && styles.bubbleRowMine]}>
+                <Skeleton
+                  style={[
+                    styles.skeletonBubble,
+                    { width: bubble.width },
+                    bubble.mine ? styles.skeletonMine : styles.skeletonOther,
+                  ]}
+                />
+              </View>
+            ))}
           </View>
         ) : (
           <ScrollView
@@ -184,7 +212,7 @@ export default function ConversationScreen() {
               if (nearBottom.current)
                 list.current?.scrollToEnd({ animated: true });
             }}
-            style={{ flex: 1 }}
+            style={styles.flex}
             contentContainerStyle={styles.messages}
             showsVerticalScrollIndicator={false}
           >
@@ -192,8 +220,9 @@ export default function ConversationScreen() {
               ordered.map((message) => {
                 const mine = message.senderEmail.toLowerCase() === myEmail;
                 return (
-                  <View
+                  <Animated.View
                     key={message.id}
+                    entering={BUBBLE_IN}
                     style={[styles.bubbleRow, mine && styles.bubbleRowMine]}
                   >
                     <View
@@ -209,11 +238,14 @@ export default function ConversationScreen() {
                         {timeLabel(message.sentAt)}
                       </Text>
                     </View>
-                  </View>
+                  </Animated.View>
                 );
               })
             ) : (
               <View style={styles.empty}>
+                <View style={styles.emptyIcon}>
+                  <AppIcon name="chat" size={26} color={C.primary} />
+                </View>
                 <Text style={styles.emptyTitle}>Start the conversation</Text>
                 <Text style={styles.emptyText}>
                   You are connected because of a shared Vaya trip.
@@ -226,7 +258,10 @@ export default function ConversationScreen() {
         {error ? (
           <View style={styles.error}>
             <>
-              <Text style={styles.errorText}>{error}</Text>
+              <View style={styles.errorHead}>
+                <AppIcon name="alert" size={18} color={C.danger} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
               <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
             </>
           </View>
@@ -238,37 +273,44 @@ export default function ConversationScreen() {
             value={body}
             onChangeText={setBody}
             placeholder="Write a message..."
-            placeholderTextColor="#98A2B3"
+            placeholderTextColor={C.placeholder}
+            selectionColor={C.primary}
             style={styles.input}
             multiline
             maxLength={2000}
             editable={!sending}
           />
-          <Pressable
+          <PressableScale
+            scaleTo={0.9}
             accessibilityRole="button"
             accessibilityLabel="Send message"
+            accessibilityState={{ disabled: !canSend, busy: sending }}
             disabled={!canSend}
-            onPress={() => void submit()}
+            onPress={() => {
+              haptic.tap();
+              void submit();
+            }}
             style={[styles.send, !canSend && styles.disabled]}
           >
             {sending ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={C.onLime} />
             ) : (
-              <Text style={styles.sendText}>↑</Text>
+              <AppIcon name="send" size={18} color={C.onLime} />
             )}
-          </Pressable>
+          </PressableScale>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
   page: {
     flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 12,
+    paddingHorizontal: 16,
+    paddingTop: 8,
     paddingBottom: 8,
     width: "100%",
     maxWidth: 600,
@@ -277,121 +319,117 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingBottom: 10,
+    gap: 12,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: LINE,
-    marginBottom: 20,
-    minHeight: 48,
+    borderBottomColor: C.divider,
+    minHeight: 56,
   },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
+  avatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: C.limeSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  backText: {
-    color: TEXT,
-    fontSize: 29,
-    lineHeight: 43,
-    marginTop: -3,
-    flexShrink: 1,
-  },
-  title: { color: TEXT, fontSize: 26, fontWeight: "600", flexShrink: 1 },
+  avatarText: { color: C.primaryDark, fontSize: 15, fontWeight: "800" },
+  title: { color: C.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 },
   route: {
-    color: "#1765F3",
-    fontSize: 15,
+    color: C.primary,
+    fontSize: 13,
     marginTop: 2,
     fontWeight: "600",
-    flexShrink: 1,
   },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  messages: { paddingVertical: 14, gap: 8 },
+  loading: { flex: 1, paddingVertical: 16, gap: 10 },
+  skeletonBubble: { height: 46, borderRadius: 20 },
+  skeletonMine: { borderBottomRightRadius: 6 },
+  skeletonOther: { borderBottomLeftRadius: 6 },
+  messages: { paddingVertical: 16, gap: 8 },
   bubbleRow: { alignItems: "flex-start" },
   bubbleRowMine: { alignItems: "flex-end" },
   bubble: {
     maxWidth: "80%",
-    borderRadius: 14,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
-  bubbleMine: { backgroundColor: GREEN, borderBottomRightRadius: 4 },
+  bubbleMine: { backgroundColor: C.lime, borderBottomRightRadius: 6 },
   bubbleOther: {
-    backgroundColor: SURFACE,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
-    borderBottomLeftRadius: 4,
+    borderColor: C.border,
+    borderBottomLeftRadius: 6,
   },
-  body: { color: TEXT, fontSize: 14, lineHeight: 21, flexShrink: 1 },
-  bodyMine: { color: "#FFFFFF" },
+  body: { color: C.text, fontSize: 15, lineHeight: 21 },
+  bodyMine: { color: C.onLime },
   time: {
-    color: MUTED,
-    fontSize: 12,
+    color: C.muted,
+    fontSize: 11,
+    fontWeight: "600",
     marginTop: 4,
     alignSelf: "flex-end",
-    flexShrink: 1,
   },
-  timeMine: { color: "#D7F5E8" },
+  timeMine: { color: C.onLime, opacity: 0.7 },
   empty: {
-    minHeight: 180,
+    minHeight: 220,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
   },
-  emptyTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
+  emptyIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  emptyTitle: { color: C.text, fontSize: 18, fontWeight: "800", letterSpacing: -0.4 },
   emptyText: {
-    color: MUTED,
+    color: C.muted,
     fontSize: 14,
-    marginTop: 4,
+    lineHeight: 21,
+    marginTop: 6,
     textAlign: "center",
-    flexShrink: 1,
   },
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",
-    gap: 8,
-    paddingTop: 8,
+    gap: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: LINE,
+    borderTopColor: C.divider,
   },
   input: {
     flex: 1,
-    maxHeight: 110,
-    minHeight: 52,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 14,
-    backgroundColor: SURFACE,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: TEXT,
+    maxHeight: 120,
+    minHeight: 48,
+    borderRadius: 24,
+    backgroundColor: C.field,
+    paddingHorizontal: 18,
+    paddingTop: 13,
+    paddingBottom: 13,
+    color: C.text,
     fontSize: 15,
-    flexShrink: 1,
   },
   send: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: GREEN,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: C.lime,
     alignItems: "center",
     justifyContent: "center",
+    boxShadow: t.shadow.button,
   },
-  sendText: {
-    color: "#FFFFFF",
-    fontSize: 20,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  disabled: { opacity: 0.45 },
+  disabled: { opacity: 0.45, boxShadow: [] },
   error: {
-    marginBottom: 7,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#FFF1F0",
+    marginBottom: 10,
+    borderRadius: 20,
+    backgroundColor: C.dangerSoft,
     padding: 16,
   },
-  errorText: { color: "#B42318", fontSize: 14, flexShrink: 1 },
-});
+  errorHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  errorText: { flex: 1, color: C.danger, fontSize: 14, lineHeight: 20 },
+}));

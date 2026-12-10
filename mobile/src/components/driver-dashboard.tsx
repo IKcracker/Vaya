@@ -44,7 +44,7 @@ export function DriverDashboard({ driver, trips, modeSwitch, onNavigate, onManag
       <View style={styles.nextRide}>
         <View style={styles.rideHeader}>
           <View style={styles.eyebrowRow}><View style={styles.signal} /><Text style={styles.eyebrow}>{nextRide ? "YOUR NEXT RIDE" : "READY FOR THE ROAD"}</Text></View>
-          {nextRide ? <Text style={styles.rideStatus}>{nextRide.status}</Text> : <AppIcon name="road" color="#AFCBFA" size={22} />}
+          {nextRide ? <Text style={styles.rideStatus}>{nextRide.status}</Text> : <AppIcon name="road" color="#C5D0CA" size={22} />}
         </View>
         {nextRide ? (
           <>
@@ -52,7 +52,7 @@ export function DriverDashboard({ driver, trips, modeSwitch, onNavigate, onManag
               <View style={styles.routeRail}><View style={styles.origin} /><View style={styles.connector} /><View style={styles.destination} /></View>
               <View style={styles.routeCities}><Text style={styles.city}>{nextRide.from}</Text><Text style={styles.city}>{nextRide.to}</Text></View>
             </View>
-            <View style={styles.departureRow}><AppIcon name="clock" color="#AFCBFA" size={16} /><Text style={styles.departure}>{formatDeparture(nextRide.departureAt)}</Text></View>
+            <View style={styles.departureRow}><AppIcon name="clock" color="#C5D0CA" size={16} /><Text style={styles.departure}>{formatDeparture(nextRide.departureAt)}</Text></View>
             <View style={styles.rideDetails}>
               <View style={styles.seatDetails}>
                 <Text style={styles.seatCount}>{nextRide.seatsBooked}<Text style={styles.seatCapacity}> / {nextRide.seatCapacity}</Text></Text>
@@ -144,46 +144,46 @@ const styles = StyleSheet.create({
   title: { color: C.navy, fontSize: 31, fontWeight: "800", letterSpacing: -1, lineHeight: 37 },
   modeRow: { marginTop: 3, marginBottom: 12 },
   subtitle: { color: C.muted, fontSize: 12, lineHeight: 19 },
-  nextRide: { backgroundColor: C.navy, borderRadius: 27, padding: 22, boxShadow: "0px 12px 30px rgba(13,33,72,0.15)" },
+  nextRide: { backgroundColor: C.navy, borderRadius: 27, padding: 22, boxShadow: "0px 12px 30px rgba(14,21,17,0.15)" },
   rideHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" },
   eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   signal: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.accent },
-  eyebrow: { color: "#B8D1FA", fontSize: 12, fontWeight: "800", letterSpacing: 1.2 },
-  rideStatus: { color: "#E1EDFF", fontSize: 12, fontWeight: "600", paddingHorizontal: 9, paddingVertical: 6, backgroundColor: "#253D64", borderRadius: 8 },
+  eyebrow: { color: "#C5D0CA", fontSize: 12, fontWeight: "800", letterSpacing: 1.2 },
+  rideStatus: { color: "#FFE8DC", fontSize: 12, fontWeight: "600", paddingHorizontal: 9, paddingVertical: 6, backgroundColor: "#241D18", borderRadius: 8 },
   route: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 24 },
   routeRail: { width: 10, alignItems: "center" },
-  origin: { width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: "#8CB8FF" },
-  connector: { height: 23, width: 1, backgroundColor: "#46618A", marginVertical: 5 },
-  destination: { width: 9, height: 9, borderRadius: 3, backgroundColor: "#8CB8FF" },
+  origin: { width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: "#FF6B2C" },
+  connector: { height: 23, width: 1, backgroundColor: "#3A4640", marginVertical: 5 },
+  destination: { width: 9, height: 9, borderRadius: 3, backgroundColor: "#FF6B2C" },
   routeCities: { flex: 1, gap: 14 },
   city: { color: "#FFFFFF", fontSize: 22, lineHeight: 27, fontWeight: "800", letterSpacing: -0.5 },
   departureRow: { marginTop: 17, flexDirection: "row", gap: 7, alignItems: "center" },
-  departure: { color: "#B8CBE8", fontSize: 12, flexShrink: 1, lineHeight: 18 },
-  rideDetails: { marginTop: 21, paddingTop: 18, borderTopWidth: 1, borderTopColor: "#2B4268", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  departure: { color: "#C5D0CA", fontSize: 12, flexShrink: 1, lineHeight: 18 },
+  rideDetails: { marginTop: 21, paddingTop: 18, borderTopWidth: 1, borderTopColor: "#3A302A", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   seatDetails: { flex: 1 },
   seatCount: { color: "#FFFFFF", fontSize: 26, fontWeight: "800" },
-  seatCapacity: { color: "#8DA8D0", fontSize: 17, fontWeight: "500" },
-  detailLabel: { color: "#9EB7DC", fontSize: 12, marginTop: 4 },
+  seatCapacity: { color: "#97A39C", fontSize: 17, fontWeight: "500" },
+  detailLabel: { color: "#B9ADA5", fontSize: 12, marginTop: 4 },
   fareDetails: { alignItems: "flex-end", flexShrink: 1 },
   fare: { color: "#FFFFFF", fontSize: 22, fontWeight: "800" },
-  capacityTrack: { marginTop: 14, height: 4, backgroundColor: "#29426D", borderRadius: 2, overflow: "hidden" },
-  capacityFill: { height: 4, borderRadius: 2, backgroundColor: "#6C9FFF" },
+  capacityTrack: { marginTop: 14, height: 4, backgroundColor: "#241D18", borderRadius: 2, overflow: "hidden" },
+  capacityFill: { height: 4, borderRadius: 2, backgroundColor: "#FF6B2C" },
   manageButton: { marginTop: 21, minHeight: 62, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.primary, gap: 10 },
   manageTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  manageDescription: { color: "#D2E3FF", fontSize: 12, lineHeight: 17, marginTop: 3 },
+  manageDescription: { color: "#E2F0C4", fontSize: 12, lineHeight: 17, marginTop: 3 },
   emptyRide: { paddingTop: 24, paddingBottom: 10 },
-  emptyArt: { width: 68, height: 68, borderRadius: 23, backgroundColor: "#244578", alignItems: "center", justifyContent: "center", marginBottom: 21 },
+  emptyArt: { width: 68, height: 68, borderRadius: 23, backgroundColor: "#232E28", alignItems: "center", justifyContent: "center", marginBottom: 21 },
   emptyTitle: { color: "#FFFFFF", fontSize: 25, fontWeight: "800", letterSpacing: -0.6 },
-  emptyCopy: { color: "#B8CBE8", fontSize: 13, lineHeight: 21, marginTop: 9 },
+  emptyCopy: { color: "#C5D0CA", fontSize: 13, lineHeight: 21, marginTop: 9 },
   metrics: { flexDirection: "row", gap: 12, marginTop: 16 },
   metric: { flex: 1, backgroundColor: C.surface, borderRadius: 19, padding: 17, borderWidth: 1, borderColor: C.border },
   metricTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   metricValue: { color: C.navy, fontSize: 24, fontWeight: "800" },
   metricLabel: { color: C.muted, fontSize: 12, marginTop: 9 },
   publish: { marginTop: 18, padding: 18, minHeight: 84, borderRadius: 21, backgroundColor: C.primary, flexDirection: "row", alignItems: "center", gap: 13, boxShadow: Design.shadow.button },
-  publishIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: "#3B7DF4", alignItems: "center", justifyContent: "center" },
+  publishIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: "#B8410C", alignItems: "center", justifyContent: "center" },
   publishTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "800" },
-  publishCopy: { color: "#D5E6FF", fontSize: 12, lineHeight: 17, marginTop: 5 },
+  publishCopy: { color: "#E2F0C4", fontSize: 12, lineHeight: 17, marginTop: 5 },
   sectionHeader: { marginTop: 27, marginBottom: 12, minHeight: 32, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   sectionTitle: { color: C.navy, fontSize: 20, fontWeight: "800", letterSpacing: -0.4 },
   viewAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },

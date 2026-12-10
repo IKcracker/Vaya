@@ -1,26 +1,17 @@
-import { Design } from "@/constants/design";
 import { useMemo, useState } from "react";
 import { useRouter } from "expo-router";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AppIcon } from "@/components/app-icon";
+import { Button, ScreenHeader } from "@/components/ui/kit";
+import { enter } from "@/components/ui/motion";
+import { themedStyles, useColors } from "@/hooks/use-design";
 import { submitSupportRequest } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const GREEN = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
+const REVEAL = FadeIn.duration(220).reduceMotion(ReduceMotion.System);
 
 const topics = [
   {
@@ -50,6 +41,8 @@ const topics = [
 ];
 
 export default function HelpSupportScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const router = useRouter();
   const { session } = usePassengerAuth();
   const [query, setQuery] = useState("");
@@ -67,6 +60,7 @@ export default function HelpSupportScreen() {
       ),
     [query],
   );
+  const incomplete = subject.trim().length < 3 || message.trim().length < 10;
 
   async function submit() {
     if (!session || saving) return;
@@ -93,338 +87,285 @@ export default function HelpSupportScreen() {
       <ScrollView
         contentContainerStyle={styles.page}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <Header title="Help & Support" onBack={() => router.back()} />
-        <View style={styles.search}>
-          <Text style={styles.searchIcon}>⌕</Text>
+        <ScreenHeader title="Help & Support" fallback="/settings" />
+
+        <Animated.View entering={enter(0)} style={styles.search}>
+          <AppIcon name="search" size={18} color={C.muted} />
           <TextInput
             accessibilityLabel="Search for help..."
             value={query}
             onChangeText={setQuery}
             placeholder="Search for help..."
-            placeholderTextColor="#98A2B3"
+            placeholderTextColor={C.placeholder}
+            selectionColor={C.primary}
             style={styles.input}
           />
-        </View>
+        </Animated.View>
 
-        <View style={styles.list}>
-          {filtered.map((topic, index) => (
-            <Pressable
-              accessibilityRole="button"
-              key={topic.title}
-              onPress={() =>
-                setSelected(selected === topic.title ? null : topic.title)
-              }
-              style={[
-                styles.topic,
-                index < filtered.length - 1 && styles.border,
-              ]}
-            >
-              <View style={styles.icon}>
-                <Text style={styles.iconText}>?</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>{topic.title}</Text>
-                {selected === topic.title ? (
-                  <Text style={styles.answer}>{topic.body}</Text>
-                ) : null}
-              </View>
-              <Text style={styles.chevron}>
-                {selected === topic.title ? "⌃" : "›"}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {formOpen ? (
-          <View style={styles.form}>
-            <Text style={styles.formTitle}>Contact Vaya Support</Text>
-            <TextInput
-              accessibilityLabel="Subject"
-              value={subject}
-              onChangeText={setSubject}
-              placeholder="Subject"
-              placeholderTextColor="#98A2B3"
-              style={styles.field}
-              maxLength={160}
-            />
-            <TextInput
-              accessibilityLabel="Tell us what you need help with..."
-              value={message}
-              onChangeText={setMessage}
-              placeholder="Tell us what you need help with..."
-              placeholderTextColor="#98A2B3"
-              style={[styles.field, styles.message]}
-              multiline
-              maxLength={3000}
-            />
-            <Pressable
-              accessibilityRole="button"
-              disabled={
-                saving ||
-                subject.trim().length < 3 ||
-                message.trim().length < 10
-              }
-              onPress={() => void submit()}
-              style={[
-                styles.primary,
-                (saving ||
-                  subject.trim().length < 3 ||
-                  message.trim().length < 10) &&
-                  styles.disabled,
-              ]}
-            >
-              {saving ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.primaryText}>Send Support Request</Text>
-              )}
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setFormOpen(false)}
-              style={styles.cancel}
-            >
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
+        <Animated.View entering={enter(1)}>
+          <Text style={styles.section}>TOPICS</Text>
+          <View style={styles.list}>
+            {filtered.length ? (
+              filtered.map((topic, index) => {
+                const open = selected === topic.title;
+                return (
+                  <View key={topic.title}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: open }}
+                      onPress={() => setSelected(open ? null : topic.title)}
+                      style={({ pressed }) => [styles.topic, pressed && styles.rowPressed]}
+                    >
+                      <View style={[styles.tile, open && styles.tileOpen]}>
+                        <AppIcon name="help" size={18} color={open ? C.onLime : C.primary} />
+                      </View>
+                      <View style={styles.flex}>
+                        <Text style={styles.rowTitle}>{topic.title}</Text>
+                        {open ? (
+                          <Animated.Text entering={REVEAL} style={styles.answer}>
+                            {topic.body}
+                          </Animated.Text>
+                        ) : null}
+                      </View>
+                      <View style={[styles.chevron, open && styles.chevronOpen]}>
+                        <AppIcon name="chevron" size={16} color={C.placeholder} />
+                      </View>
+                    </Pressable>
+                    {index < filtered.length - 1 ? <View style={styles.divider} /> : null}
+                  </View>
+                );
+              })
+            ) : (
+              <Text style={styles.noResults}>No help topics match your search.</Text>
+            )}
           </View>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setFormOpen(true)}
-            style={styles.primary}
-          >
-            <Text style={styles.primaryText}>Contact Support</Text>
-          </Pressable>
-        )}
+        </Animated.View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push("/profile-safety")}
-          style={styles.secondary}
-        >
-          <Text style={styles.secondaryText}>Report a Safety Issue</Text>
-        </Pressable>
+        <Animated.View entering={enter(2)}>
+          {formOpen ? (
+            <Animated.View entering={REVEAL} style={styles.form}>
+              <View style={styles.formHead}>
+                <View style={styles.tile}>
+                  <AppIcon name="mail" size={18} color={C.primary} />
+                </View>
+                <Text style={styles.formTitle}>Contact Vaya Support</Text>
+              </View>
+              <TextInput
+                accessibilityLabel="Subject"
+                value={subject}
+                onChangeText={setSubject}
+                placeholder="Subject"
+                placeholderTextColor={C.placeholder}
+                selectionColor={C.primary}
+                style={styles.field}
+                maxLength={160}
+              />
+              <TextInput
+                accessibilityLabel="Tell us what you need help with..."
+                value={message}
+                onChangeText={setMessage}
+                placeholder="Tell us what you need help with..."
+                placeholderTextColor={C.placeholder}
+                selectionColor={C.primary}
+                style={[styles.field, styles.message]}
+                multiline
+                maxLength={3000}
+              />
+              <Button
+                label="Send Support Request"
+                icon="send"
+                loading={saving}
+                disabled={incomplete}
+                onPress={() => void submit()}
+                style={styles.send}
+              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setFormOpen(false)}
+                style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
+              >
+                <Text style={styles.cancelText}>Cancel</Text>
+              </Pressable>
+            </Animated.View>
+          ) : (
+            <Button
+              label="Contact Support"
+              icon="mail"
+              onPress={() => setFormOpen(true)}
+              style={styles.contact}
+            />
+          )}
+
+          <Button
+            label="Report a Safety Issue"
+            variant="outline"
+            icon="shield"
+            onPress={() => router.push("/profile-safety")}
+            style={styles.secondary}
+          />
+        </Animated.View>
+
         {success ? (
-          <View style={styles.success}>
+          <Animated.View entering={REVEAL} style={styles.success}>
+            <AppIcon name="check" size={18} color={C.success} />
             <Text style={styles.successText}>{success}</Text>
-          </View>
+          </Animated.View>
         ) : null}
         {error ? (
-          <View style={styles.error}>
+          <Animated.View entering={REVEAL} style={styles.error}>
+            <AppIcon name="alert" size={18} color={C.danger} />
             <Text style={styles.errorText}>{error}</Text>
-          </View>
+          </Animated.View>
         ) : null}
       </ScrollView>
     </SafeAreaView>
   );
 }
-function Header({ title, onBack }: { title: string; onBack: () => void }) {
-  return (
-    <View style={styles.header}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        onPress={onBack}
-        style={styles.back}
-      >
-        <Text style={styles.backText}>‹</Text>
-      </Pressable>
-      <Text style={styles.title}>{title}</Text>
-      <View style={{ width: 38 }} />
-    </View>
-  );
-}
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
+  pressed: { opacity: 0.7 },
   page: {
-    padding: 24,
+    paddingHorizontal: 20,
+    paddingTop: 8,
     paddingBottom: 40,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    minHeight: 48,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: {
-    color: TEXT,
-    fontSize: 29,
-    lineHeight: 43,
-    marginTop: -3,
-    flexShrink: 1,
-  },
-  title: { color: TEXT, fontSize: 26, fontWeight: "600", flexShrink: 1 },
   search: {
-    marginTop: 18,
-    height: 44,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 11,
-    backgroundColor: SURFACE,
+    marginTop: 16,
+    minHeight: 54,
+    borderRadius: 16,
+    backgroundColor: C.field,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 11,
+    gap: 4,
+    paddingHorizontal: 16,
   },
-  searchIcon: { color: MUTED, fontSize: 18, flexShrink: 1 },
   input: {
     flex: 1,
-    minHeight: 52,
-    color: TEXT,
+    minHeight: 54,
+    color: C.text,
     fontSize: 15,
     paddingHorizontal: 8,
-    flexShrink: 1,
-    paddingVertical: 10,
+    paddingVertical: 12,
+  },
+  section: {
+    color: C.muted,
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    marginTop: 24,
+    marginBottom: 10,
+    marginLeft: 4,
   },
   list: {
-    marginTop: 14,
-    backgroundColor: SURFACE,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
+    borderColor: C.border,
+    borderRadius: 24,
+    boxShadow: t.shadow.card,
     overflow: "hidden",
   },
   topic: {
-    minHeight: 58,
+    minHeight: 60,
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 10,
-    padding: 11,
-    paddingVertical: 10,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  border: { borderBottomWidth: 1, borderBottomColor: LINE },
-  icon: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: Design.color.primarySoft,
+  rowPressed: { backgroundColor: C.field },
+  divider: { height: 1, marginLeft: 62, backgroundColor: C.divider },
+  tile: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.limeSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  iconText: {
-    color: "#1765F3",
-    fontSize: 16,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
+  tileOpen: { backgroundColor: C.lime },
   rowTitle: {
-    color: TEXT,
+    color: C.text,
     fontSize: 15,
+    lineHeight: 20,
     fontWeight: "600",
-    marginTop: 7,
-    flexShrink: 1,
+    marginTop: 8,
   },
   answer: {
-    color: MUTED,
+    color: C.muted,
     fontSize: 14,
     lineHeight: 21,
     marginTop: 6,
-    paddingBottom: 3,
-    flexShrink: 1,
+    paddingBottom: 4,
   },
-  chevron: { color: "#98A2B3", fontSize: 20, marginTop: 5, flexShrink: 1 },
+  chevron: { marginTop: 10 },
+  chevronOpen: { transform: [{ rotate: "90deg" }] },
+  noResults: { color: C.muted, fontSize: 14, textAlign: "center", padding: 20 },
   form: {
-    marginTop: 18,
-    backgroundColor: SURFACE,
+    marginTop: 20,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 15,
-    padding: 13,
-  },
-  formTitle: {
-    color: TEXT,
-    fontSize: 18,
-    fontWeight: "600",
-    marginBottom: 10,
-    flexShrink: 1,
-  },
-  field: {
-    height: 52,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 10,
-    backgroundColor: "#F9FAFB",
-    paddingHorizontal: 11,
-    color: TEXT,
-    fontSize: 14,
-    marginBottom: 9,
-    flexShrink: 1,
-    paddingVertical: 10,
-  },
-  message: {
-    minHeight: 100,
-    textAlignVertical: "top",
-    paddingTop: 10,
-    paddingVertical: 10,
-  },
-  primary: {
-    marginTop: 18,
-    minHeight: 52,
-    borderRadius: 11,
-    backgroundColor: GREEN,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  primaryText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  disabled: { opacity: 0.45 },
-  cancel: {
-    height: 52,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  cancelText: { color: MUTED, fontSize: 14, fontWeight: "600", flexShrink: 1 },
-  secondary: {
-    marginTop: 9,
-    minHeight: 52,
-    borderRadius: 11,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  secondaryText: {
-    color: TEXT,
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  success: {
-    marginTop: 12,
-    borderRadius: 10,
-    backgroundColor: "#ECFDF3",
-    padding: 10,
-  },
-  successText: { color: "#027A48", fontSize: 14, flexShrink: 1 },
-  error: {
-    marginTop: 12,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#FFF1F0",
+    borderColor: C.border,
+    borderRadius: 24,
+    boxShadow: t.shadow.card,
     padding: 16,
   },
-  errorText: { color: "#B42318", fontSize: 14, flexShrink: 1 },
-});
+  formHead: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 },
+  formTitle: {
+    flex: 1,
+    color: C.text,
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  field: {
+    minHeight: 54,
+    borderRadius: 16,
+    backgroundColor: C.field,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    color: C.text,
+    fontSize: 15,
+    marginBottom: 10,
+  },
+  message: {
+    minHeight: 120,
+    textAlignVertical: "top",
+  },
+  send: { marginTop: 6 },
+  cancel: {
+    minHeight: 48,
+    marginTop: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelText: { color: C.muted, fontSize: 14, fontWeight: "700" },
+  contact: { marginTop: 22 },
+  secondary: { marginTop: 10 },
+  success: {
+    marginTop: 14,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    borderRadius: 20,
+    backgroundColor: C.successSoft,
+    padding: 16,
+  },
+  successText: { flex: 1, color: C.success, fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  error: {
+    marginTop: 14,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    borderRadius: 20,
+    backgroundColor: C.dangerSoft,
+    padding: 16,
+  },
+  errorText: { flex: 1, color: C.danger, fontSize: 14, lineHeight: 20 },
+}));

@@ -1,16 +1,22 @@
 import { RetryButton } from "@/components/retry-button";
-import { Design } from "@/constants/design";
+import { AppIcon } from "@/components/app-icon";
+import { DriverAvatar } from "@/components/journey-card";
+import { Button, ScreenHeader } from "@/components/ui/kit";
+import { PressableScale, enter } from "@/components/ui/motion";
+import { Design, SUNSET } from "@/constants/design";
+import { themedStyles, useColors, useDesign } from "@/hooks/use-design";
+import { haptic } from "@/lib/haptics";
+import { API_URL } from "@/lib/api";
 import { useState, useCallback } from "react";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -20,12 +26,10 @@ import {
 } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const GREEN = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
+const STARS = [1, 2, 3, 4, 5];
+const RATING_WORDS = ["", "Poor", "Fair", "Good", "Great", "Excellent"];
+// Tint on the sunset hero, which is bright orange in both appearances (onLime text on it).
+const HERO_SOFT = "rgba(26, 14, 8, 0.12)";
 
 function formatDeparture(value: string) {
   return new Intl.DateTimeFormat("en-ZA", {
@@ -39,6 +43,8 @@ function formatDeparture(value: string) {
 }
 
 export default function TripCompletedScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
@@ -51,6 +57,7 @@ export default function TripCompletedScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
 
   useFocusEffect(
     useCallback(
@@ -110,95 +117,125 @@ export default function TripCompletedScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.center}>
-          <ActivityIndicator color={GREEN} />
+          <ActivityIndicator color={C.primary} />
         </View>
       </SafeAreaView>
     );
 
+  const completed = trip?.tripStatus === "Completed";
+  const editable = Boolean(trip && !trip.review && completed);
+
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.page}>
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            style={styles.back}
-          >
-            <Text style={styles.backText}>‹</Text>
-          </Pressable>
-          <Text style={styles.headerTitle}>Trip Completed</Text>
-          <View style={{ width: 38 }} />
-        </View>
+      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScreenHeader title="Trip Completed" onBack={() => router.back()} />
         {!trip ? (
-          <View style={styles.state}>
+          <Animated.View entering={enter(0)} style={styles.state}>
+            <View style={styles.stateIcon}>
+              <AppIcon name="ticket" size={24} color={C.primaryDark} />
+            </View>
             <Text style={styles.stateTitle}>Trip unavailable</Text>
             <Text style={styles.stateText}>
               {error ?? "This trip could not be loaded."}
             </Text>
-          </View>
+          </Animated.View>
         ) : (
           <>
-            <View style={styles.confetti}>
-              <Text style={styles.confettiText}>🎉</Text>
-            </View>
-            <Text style={styles.title}>
-              Thanks for riding with {trip.driver.name}!
-            </Text>
-            <Text style={styles.subtitle}>
-              {trip.route}
-              {"\n"}
-              {formatDeparture(trip.departureAt)}
-            </Text>
-
-            {trip.tripStatus !== "Completed" ? (
-              <View style={styles.notice}>
-                <Text style={styles.noticeTitle}>
-                  Trip is not completed yet
-                </Text>
-                <Text style={styles.noticeText}>
-                  A review can be submitted once the driver marks the trip as
-                  completed.
-                </Text>
+            <Animated.View entering={enter(0)} style={styles.hero}>
+              <View style={styles.heroTop}>
+                <View style={styles.heroBadge}>
+                  <AppIcon name={completed ? "sparkle" : "car"} size={24} color={C.onLime} />
+                </View>
+                <View style={styles.eyebrow}>
+                  <View style={styles.eyebrowDot} />
+                  <Text style={styles.eyebrowText}>
+                    {completed ? "TRIP COMPLETE" : trip.tripStatus.toUpperCase()}
+                  </Text>
+                </View>
               </View>
+              <Text style={styles.title} accessibilityRole="header">
+                Thanks for riding with {trip.driver.name}!
+              </Text>
+              <Text style={styles.subtitle}>
+                {trip.route}
+                {"\n"}
+                {formatDeparture(trip.departureAt)}
+              </Text>
+              <View style={styles.heroFoot}>
+                <DriverAvatar
+                  name={trip.driver.name}
+                  photo={trip.driver.profileImageUrl ? { uri: API_URL + trip.driver.profileImageUrl } : null}
+                  size={36}
+                />
+                <View style={styles.flex}>
+                  <Text style={styles.heroDriver} numberOfLines={1}>
+                    {trip.driver.name}
+                  </Text>
+                  {trip.vehicle?.label ? (
+                    <Text style={styles.heroVehicle} numberOfLines={1}>
+                      {trip.vehicle.label}
+                    </Text>
+                  ) : null}
+                </View>
+                <Text style={styles.heroAmount}>{trip.amount}</Text>
+              </View>
+            </Animated.View>
+
+            {!completed ? (
+              <Animated.View entering={enter(1)} style={styles.notice}>
+                <AppIcon name="clock" size={18} color={C.warning} />
+                <View style={styles.flex}>
+                  <Text style={styles.noticeTitle}>
+                    Trip is not completed yet
+                  </Text>
+                  <Text style={styles.noticeText}>
+                    A review can be submitted once the driver marks the trip as
+                    completed.
+                  </Text>
+                </View>
+              </Animated.View>
             ) : null}
 
-            <View style={styles.card}>
-              <Text style={styles.label}>
+            <Animated.View entering={enter(2)} style={styles.card}>
+              <Text style={styles.label} accessibilityRole="header">
                 {trip.review ? "Your review" : "How was your trip?"}
               </Text>
+              <Text style={styles.ratingWord}>{RATING_WORDS[rating] ?? ""}</Text>
               <View style={styles.stars}>
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <Pressable
-                    accessibilityRole="button"
+                {STARS.map((s) => (
+                  <Star
                     key={s}
+                    value={s}
+                    active={s <= rating}
                     disabled={Boolean(trip.review)}
-                    onPress={() => setRating(s)}
-                  >
-                    <Text
-                      style={[styles.star, s > rating && styles.starInactive]}
-                    >
-                      ★
-                    </Text>
-                  </Pressable>
+                    onPress={() => {
+                      if (s !== rating) haptic.select();
+                      setRating(s);
+                    }}
+                  />
                 ))}
               </View>
               <TextInput
                 accessibilityLabel="Add a comment (optional)"
-                editable={!trip.review && trip.tripStatus === "Completed"}
+                editable={editable}
                 value={comment}
                 onChangeText={setComment}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
                 multiline
                 placeholder="Add a comment (optional)"
-                placeholderTextColor="#98A2B3"
-                style={[styles.input, trip.review && styles.inputDisabled]}
+                placeholderTextColor={C.placeholder}
+                selectionColor={C.primary}
+                cursorColor={C.primary}
+                style={[styles.input, focused && styles.inputFocused, trip.review && styles.inputDisabled]}
                 maxLength={1200}
               />
-            </View>
+            </Animated.View>
             {success ? (
-              <View style={styles.success}>
+              <Animated.View entering={enter(0)} style={styles.success} accessibilityLiveRegion="polite">
+                <AppIcon name="check" size={18} color={C.success} />
                 <Text style={styles.successText}>{success}</Text>
-              </View>
+              </Animated.View>
             ) : null}
             {error ? (
               <View style={styles.error}>
@@ -208,183 +245,221 @@ export default function TripCompletedScreen() {
                 </>
               </View>
             ) : null}
-            {!trip.review && trip.tripStatus === "Completed" ? (
-              <Pressable
-                accessibilityRole="button"
-                disabled={saving}
-                onPress={() => void submit()}
-                style={[styles.primary, saving && styles.disabled]}
-              >
-                {saving ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.primaryText}>Submit Review</Text>
-                )}
-              </Pressable>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.replace("/trips")}
-                style={styles.primary}
-              >
-                <Text style={styles.primaryText}>Back to My Trips</Text>
-              </Pressable>
-            )}
+            <Animated.View entering={enter(3)}>
+              {!trip.review && completed ? (
+                <Button
+                  label="Submit Review"
+                  arrow
+                  loading={saving}
+                  onPress={() => void submit()}
+                  style={styles.primary}
+                />
+              ) : (
+                <Button
+                  label="Back to My Trips"
+                  arrow
+                  onPress={() => router.replace("/trips")}
+                  style={styles.primary}
+                />
+              )}
+            </Animated.View>
           </>
         )}
       </ScrollView>
     </SafeAreaView>
   );
 }
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
-  page: {
-    padding: 24,
-    paddingBottom: 40,
-    width: "100%",
-    maxWidth: 600,
-    alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 12,
-  },
+
+/** One rating star: springs down under the finger and fills with sunset orange. */
+function Star({ value, active, disabled, onPress }: { value: number; active: boolean; disabled: boolean; onPress: () => void }) {
+  const styles = useStyles();
+  const { dark, color: C } = useDesign();
+  return (
+    <PressableScale
+      scaleTo={0.82}
+      accessibilityRole="button"
+      accessibilityLabel={value + (value === 1 ? " star" : " stars")}
+      accessibilityState={{ selected: active, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={4}
+      style={[styles.star, active && styles.starActive]}
+    >
+      <AppIcon name="star" size={26} color={active ? C.lime : dark ? "rgba(255, 255, 255, 0.22)" : C.border} />
+    </PressableScale>
+  );
+}
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
+  page: { ...Design.page, paddingTop: 12, paddingBottom: 40 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    minHeight: 48,
+
+  // Hero: the one bright card on the screen
+  hero: {
+    marginTop: 14,
+    padding: 18,
+    borderRadius: 28,
+    overflow: "hidden",
+    backgroundColor: C.lime,
+    backgroundImage: SUNSET,
+    boxShadow: `0px 18px 40px rgba(255, 107, 44, ${t.dark ? 0.28 : 0.32})`,
   },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: {
-    color: TEXT,
-    fontSize: 29,
-    lineHeight: 43,
-    marginTop: -3,
-    flexShrink: 1,
-  },
-  headerTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  confetti: { marginTop: 34, alignItems: "center" },
-  confettiText: { fontSize: 52, flexShrink: 1 },
+  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  heroBadge: { width: 52, height: 52, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: HERO_SOFT },
+  eyebrow: { flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: HERO_SOFT },
+  eyebrowDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.onLime },
+  eyebrowText: { color: C.onLime, fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
   title: {
-    color: TEXT,
+    color: C.onLime,
     fontSize: 26,
-    fontWeight: "600",
-    textAlign: "center",
-    marginTop: 12,
-    flexShrink: 1,
+    lineHeight: 31,
+    fontWeight: "800",
+    letterSpacing: -0.8,
+    marginTop: 18,
   },
   subtitle: {
-    color: MUTED,
+    color: C.onLime,
     fontSize: 14,
     lineHeight: 21,
-    textAlign: "center",
-    marginTop: 7,
-    flexShrink: 1,
+    fontWeight: "600",
+    marginTop: 6,
+    opacity: 0.85,
   },
-  notice: {
+  heroFoot: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     marginTop: 18,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#FFF4E8",
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(26, 14, 8, 0.16)",
+  },
+  heroDriver: { color: C.onLime, fontSize: 14, fontWeight: "700" },
+  heroVehicle: { color: C.onLime, fontSize: 12, marginTop: 1, opacity: 0.8 },
+  heroAmount: { color: C.onLime, fontSize: 18, fontWeight: "800", letterSpacing: -0.5, fontVariant: ["tabular-nums"] },
+
+  notice: {
+    marginTop: 16,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    borderRadius: 20,
+    backgroundColor: C.warningSoft,
     padding: 16,
   },
   noticeTitle: {
-    color: "#B54708",
-    fontSize: 18,
-    fontWeight: "600",
+    color: C.warning,
+    fontSize: 15,
+    fontWeight: "800",
     flexShrink: 1,
   },
   noticeText: {
-    color: "#B54708",
-    fontSize: 14,
-    lineHeight: 21,
+    color: C.text,
+    fontSize: 13.5,
+    lineHeight: 20,
     marginTop: 3,
     flexShrink: 1,
   },
+
+  // Rating
   card: {
-    marginTop: 24,
-    backgroundColor: SURFACE,
+    marginTop: 16,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
+    borderColor: C.border,
     borderRadius: Design.radius.card,
-    padding: 16,
+    padding: 18,
+    boxShadow: t.shadow.card,
   },
   label: {
-    color: TEXT,
-    fontSize: 12,
-    fontWeight: "600",
+    color: C.text,
+    fontSize: 19,
+    fontWeight: "800",
+    letterSpacing: -0.4,
     textAlign: "center",
     flexShrink: 1,
   },
+  ratingWord: { color: C.primary, fontSize: 13, fontWeight: "700", textAlign: "center", marginTop: 4, minHeight: 18 },
   stars: {
     flexDirection: "row",
     justifyContent: "center",
     gap: 8,
-    marginTop: 12,
-  },
-  star: { color: GREEN, fontSize: 28, flexShrink: 1 },
-  starInactive: { color: "#D0D5DD" },
-  input: {
     marginTop: 14,
-    minHeight: 84,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 11,
-    backgroundColor: "#F9FAFB",
-    padding: 11,
-    fontSize: 15,
-    color: TEXT,
-    textAlignVertical: "top",
-    flexShrink: 1,
-    paddingVertical: 10,
   },
-  inputDisabled: { backgroundColor: "#F2F4F3" },
-  primary: {
-    marginTop: 18,
-    minHeight: 52,
-    borderRadius: 11,
-    backgroundColor: GREEN,
+  star: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 10,
+    backgroundColor: C.field,
   },
-  primaryText: {
-    color: "#FFFFFF",
+  starActive: { backgroundColor: C.limeSoft },
+  input: {
+    marginTop: 18,
+    minHeight: 96,
+    borderWidth: 1.5,
+    borderColor: "transparent",
+    borderRadius: Design.radius.control,
+    backgroundColor: C.field,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     fontSize: 15,
-    fontWeight: "600",
+    lineHeight: 21,
+    color: C.text,
+    textAlignVertical: "top",
     flexShrink: 1,
   },
-  disabled: { opacity: 0.55 },
+  inputFocused: { borderColor: C.lime },
+  inputDisabled: { opacity: 0.75 },
+  primary: { marginTop: 18 },
   success: {
     marginTop: 12,
-    borderRadius: 10,
-    backgroundColor: "#ECFDF3",
-    padding: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 16,
+    backgroundColor: C.successSoft,
+    padding: 14,
   },
-  successText: { color: "#027A48", fontSize: 14, flexShrink: 1 },
+  successText: { flex: 1, color: C.success, fontSize: 14, fontWeight: "600" },
   error: {
     marginTop: 12,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#FFF1F0",
+    borderRadius: 20,
+    backgroundColor: C.dangerSoft,
     padding: 16,
   },
-  errorText: { color: "#B42318", fontSize: 14, flexShrink: 1 },
-  state: { minHeight: 180, alignItems: "center", justifyContent: "center" },
-  stateTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
+  errorText: { color: C.danger, fontSize: 14, lineHeight: 20, flexShrink: 1 },
+
+  // Trip unavailable
+  state: {
+    marginTop: 24,
+    alignItems: "center",
+    padding: 24,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  stateIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    marginBottom: 14,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stateTitle: { color: C.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.4, flexShrink: 1 },
   stateText: {
-    color: MUTED,
+    color: C.muted,
     fontSize: 14,
+    lineHeight: 21,
     textAlign: "center",
-    marginTop: 4,
+    marginTop: 6,
     flexShrink: 1,
   },
-});
+}));

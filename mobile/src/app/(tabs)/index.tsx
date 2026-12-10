@@ -2,9 +2,9 @@ import { PassengerHome } from "@/components/passenger-home";
 import { useTravelMode } from "@/providers/travel-mode-provider";
 import { isUpcomingBooking } from "@/lib/trip-state";
 import DriverDashboard from "./explore";
-import { homeStyles as styles } from "@/constants/home-styles";
+import { useHomeStyles } from "@/constants/home-styles";
 import { router, useFocusEffect } from "expo-router";
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { fetchPassengerTrips, PassengerTrip } from "@/lib/auth";
 import {
@@ -15,8 +15,15 @@ import {
   searchTrips,
 } from "@/lib/api";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
+import { routeIdeas, routeKey, summarizeRoutes } from "@/lib/routes";
+import { distanceToTown, useCurrentCity } from "@/lib/location";
+import { LightOnly } from "@/providers/appearance-provider";
+
+/** Rides leaving within this distance of the person count as local. */
+const LOCAL_KM = 60;
 function PassengerHomeScreen() {
   const { loading, session, passenger, user } = usePassengerAuth();
+  const here = useCurrentCity();
   const [trips, setTrips] = useState<PassengerTrip[]>([]);
   const [available, setAvailable] = useState<PublicTrip[]>([]);
   const [routePreviews, setRoutePreviews] = useState<
@@ -86,7 +93,8 @@ function PassengerHomeScreen() {
     }, [session]),
   );
   const displayName = passenger?.name || user?.name || "Traveller";
-  const defaultFrom = passenger?.city ?? "";
+  // Where trips start by default: where the person is now, else the town on their profile.
+  const defaultFrom = here.city ?? passenger?.city ?? "";
   const nextTrip = useMemo(
     () =>
       trips.filter((trip) => isUpcomingBooking(trip, now))
@@ -95,17 +103,16 @@ function PassengerHomeScreen() {
   );
   const suggestedRoutes = useMemo(() => {
     const seen = new Set<string>();
-    const preferredCity = passenger?.city.trim().toLowerCase();
+    const preferredCity = (here.city ?? passenger?.city ?? "").trim().toLowerCase();
+    // Local first: within LOCAL_KM of the person when their position is known, else their town.
+    const isLocal = (from: string) => {
+      const km = distanceToTown(from, here.coords);
+      return km !== null ? km <= LOCAL_KM : Boolean(preferredCity) && from.trim().toLowerCase() === preferredCity;
+    };
     return [...available]
       .sort((a, b) => {
-        const aLocal =
-          preferredCity && a.from.trim().toLowerCase() === preferredCity
-            ? 0
-            : 1;
-        const bLocal =
-          preferredCity && b.from.trim().toLowerCase() === preferredCity
-            ? 0
-            : 1;
+        const aLocal = isLocal(a.from) ? 0 : 1;
+        const bLocal = isLocal(b.from) ? 0 : 1;
         if (aLocal !== bLocal) return Number(aLocal) - Number(bLocal);
         return (
           new Date(a.departureAt).getTime() - new Date(b.departureAt).getTime()
@@ -118,33 +125,66 @@ function PassengerHomeScreen() {
         return true;
       })
       .slice(0, 4);
-  }, [available, passenger?.city]);
+  }, [available, here.city, here.coords, passenger?.city]);
+  const routeSummaries = useMemo(() => summarizeRoutes(available), [available]);
+  // Suggested routes: busy routes topped up with well-travelled ones, those leaving near the person first.
+  const ideas = useMemo(() => {
+    const ranked = routeIdeas(routeSummaries, [], 6);
+    const km = (from: string) => distanceToTown(from, here.coords) ?? Infinity;
+    return here.coords
+      ? ranked.map((route, order) => ({ route, order })).sort((a, b) => Number(km(a.route.from) > LOCAL_KM) - Number(km(b.route.from) > LOCAL_KM) || a.order - b.order).map((item) => item.route)
+      : ranked;
+  }, [here.coords, routeSummaries]);
+  // Routes whose shape and travel time the home screen shows: the next trip, the featured rides,
+  // the suggested routes, then the other listed rides (picking a day in the week strip can bring those up).
+  const previewRoutes = useMemo(() => {
+    const nextRoute = nextTrip
+      ? nextTrip.route.split(/\s*(?:→|->|—|–)\s*/).filter(Boolean)
+      : [];
+    const seen = new Set<string>();
+    return [
+      ...(nextRoute.length === 2 ? [{ from: nextRoute[0], to: nextRoute[1] }] : []),
+      ...suggestedRoutes,
+      ...ideas.slice(0, 5),
+      ...available,
+    ]
+      .map((route) => ({ from: route.from, to: route.to }))
+      .filter((route) => {
+        const key = routeKey(route.from, route.to);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 12);
+  }, [available, ideas, nextTrip, suggestedRoutes]);
+  const requestedPreviews = useRef(new Set<string>());
   useEffect(() => {
-    if (!suggestedRoutes.length) return;
-    let active = true;
+    const missing = previewRoutes.filter(
+      (route) => !requestedPreviews.current.has(routeKey(route.from, route.to)),
+    );
+    if (!missing.length) return;
+    missing.forEach((route) => requestedPreviews.current.add(routeKey(route.from, route.to)));
+    // Results are keyed by route, so they stay valid even if the list changes before they arrive.
     void Promise.all(
-      suggestedRoutes.map(async (trip) => {
-        const response = await getRoutePreview(trip.from, trip.to).catch(
+      missing.map(async (route) => {
+        const response = await getRoutePreview(route.from, route.to).catch(
           () => ({
             route: null,
           }),
         );
-        return [trip.id, response.route] as const;
+        return [routeKey(route.from, route.to), response.route] as const;
       }),
     ).then((entries) => {
-      if (!active) return;
-      setRoutePreviews(
-        Object.fromEntries(
+      setRoutePreviews((current) => ({
+        ...current,
+        ...Object.fromEntries(
           entries.filter((entry): entry is readonly [string, RoutePreview] =>
             Boolean(entry[1]),
           ),
         ),
-      );
+      }));
     });
-    return () => {
-      active = false;
-    };
-  }, [suggestedRoutes]);
+  }, [previewRoutes]);
   const imageSource =
     passenger?.profileImageUrl && session
       ? {
@@ -157,17 +197,9 @@ function PassengerHomeScreen() {
     setRoutesError(false);
     setRetry((value) => value + 1);
   }
-  function openSearch(to?: string, from?: string) {
-    router.push({
-      pathname: "/search",
-      params: {
-        from: from ?? defaultFrom,
-        ...(to ? { to } : {}),
-      },
-    });
-  }
+  const styles = useHomeStyles();
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.safe} edges={["left", "right"]}>
       <PassengerHome
         signedIn={Boolean(session)}
         authLoading={loading}
@@ -177,12 +209,15 @@ function PassengerHomeScreen() {
         nextTrip={nextTrip}
         tripState={tripsLoading || loadedSession !== session ? "loading" : tripsError ? "error" : nextTrip ? "ready" : "empty"}
         rides={suggestedRoutes}
+        departures={available}
         rideState={routesLoading ? "loading" : routesError ? "error" : suggestedRoutes.length ? "ready" : "empty"}
         routePreviews={routePreviews}
-        onSearch={openSearch}
+        ideas={ideas}
+        topRoute={routeSummaries.find((route) => route.fare) ?? null}
         onRetryRides={retryRoutes}
         onNavigate={(destination) => router.push(destination)}
         onOpenRide={(id) => router.push({ pathname: "/trip/[id]", params: { id, passengers: "1" } })}
+        onOpenRoute={(from, to) => router.push({ pathname: "/search-results", params: { from, to, date: "", passengers: "1" } })}
         onOpenBooking={(booking) => booking.paymentStatus === "Paid"
           ? router.push({ pathname: "/trip-progress/[id]", params: { id: booking.tripId } })
           : router.push({ pathname: "/payment/[id]", params: { id: booking.id } })}
@@ -195,5 +230,11 @@ function PassengerHomeScreen() {
 
 export default function HomeScreen() {
   const { mode } = useTravelMode();
-  return mode === "driver" ? <DriverDashboard /> : <PassengerHomeScreen />;
+  return mode === "driver" ? (
+    <LightOnly>
+      <DriverDashboard />
+    </LightOnly>
+  ) : (
+    <PassengerHomeScreen />
+  );
 }

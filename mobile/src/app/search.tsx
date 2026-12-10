@@ -1,28 +1,62 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import {
+  useEffect,
   useRef,
   useState,
-  type ComponentProps,
   type ComponentRef,
+  type ReactNode,
 } from "react";
 import {
+  ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import Animated, {
+  Easing,
+  FadeIn,
+  ReduceMotion,
+  SlideInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AppIcon } from "@/components/app-icon";
+import {
+  Button,
+  Chip,
+  IconButton,
+  RouteDot,
+  ScreenHeader,
+} from "@/components/ui/kit";
+import { PressableScale, enter } from "@/components/ui/motion";
+import { Odometer } from "@/components/ui/odometer";
 import { Design } from "@/constants/design";
+import { themedStyles, useColors } from "@/hooks/use-design";
+import { haptic } from "@/lib/haptics";
+import {
+  locateCity,
+  openLocationSettings,
+  useCurrentCity,
+} from "@/lib/location";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const C = Design.color;
+/** Height of each From / To row in the route card. */
+const ROW = 64;
+const MAX_SEATS = 8;
+const SNAP = { damping: 20, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.System };
+const SHEET_IN = SlideInDown.duration(320)
+  .easing(Easing.out(Easing.cubic))
+  .reduceMotion(ReduceMotion.System);
+
 function isoDate(value: Date) {
   return [
     value.getFullYear(),
@@ -38,30 +72,41 @@ function label(value: string) {
     month: "short",
   }).format(new Date(value + "T12:00:00"));
 }
-type IconNames = Exclude<
-  NonNullable<ComponentProps<typeof SymbolView>["name"]>,
-  string
->;
-function Icon({
-  ios,
-  android,
-  color = C.text,
+function sameText(a: string, b: string) {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/** Round 44pt button that, unlike the kit IconButton, can be disabled. */
+function RoundButton({
+  accessibilityLabel,
+  disabled = false,
+  onPress,
+  children,
 }: {
-  ios: IconNames["ios"];
-  android: IconNames["android"];
-  color?: string;
+  accessibilityLabel: string;
+  disabled?: boolean;
+  onPress: () => void;
+  children: ReactNode;
 }) {
+  const styles = useStyles();
   return (
-    <SymbolView
-      name={{ ios, android, web: android }}
-      tintColor={color}
-      size={22}
-    />
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.round, disabled && styles.disabled]}
+    >
+      {children}
+    </PressableScale>
   );
 }
 
 export default function SearchScreen() {
   const router = useRouter();
+  const styles = useStyles();
+  const C = useColors();
   const params = useLocalSearchParams<{
     from?: string;
     to?: string;
@@ -69,10 +114,18 @@ export default function SearchScreen() {
     passengers?: string;
   }>();
   const { passenger } = usePassengerAuth();
+  const location = useCurrentCity();
   const destination = useRef<ComponentRef<typeof TextInput>>(null);
   const [from, setFrom] = useState(
     typeof params.from === "string" ? params.from : (passenger?.city ?? ""),
   );
+  // Whether the departure was chosen by the person (typed, picked, swapped or passed in
+  // from a previous search). A found location only fills a departure nobody chose.
+  const [fromChosen, setFromChosen] = useState(
+    typeof params.from === "string" && params.from.trim().length > 0,
+  );
+  // The last town the location lookup reported, so each new find is applied once.
+  const [placedCity, setPlacedCity] = useState<string | null>(null);
   const [to, setTo] = useState(typeof params.to === "string" ? params.to : "");
   const [date, setDate] = useState(
     typeof params.date === "string" &&
@@ -82,10 +135,14 @@ export default function SearchScreen() {
       : "",
   );
   const [seats, setSeats] = useState(
-    Math.max(1, Math.min(8, Math.floor(Number(params.passengers)) || 1)),
+    Math.max(1, Math.min(MAX_SEATS, Math.floor(Number(params.passengers)) || 1)),
   );
   const [focused, setFocused] = useState<"from" | "to" | null>(null);
   const [calendar, setCalendar] = useState(false);
+  const swapTurn = useSharedValue(0);
+  const swapIcon = useAnimatedStyle(() => ({
+    transform: [{ rotate: swapTurn.get() + "deg" }],
+  }));
   const today = new Date();
   const todayISO = isoDate(today);
   const tomorrow = new Date(
@@ -96,6 +153,20 @@ export default function SearchScreen() {
   const [month, setMonth] = useState(
     new Date(today.getFullYear(), today.getMonth(), 1),
   );
+
+  // Start from where the person is: when their town is found, it fills a departure that is
+  // still empty or untouched. Applied while rendering (once per town), never over typed text.
+  const here = location.city;
+  if (here && here !== placedCity) {
+    setPlacedCity(here);
+    if (!fromChosen || !from.trim()) setFrom(here);
+  }
+
+  // Check the person's area as the screen opens (shows the system prompt once if unanswered).
+  useEffect(() => {
+    locateCity({ ask: true }).catch(() => {});
+  }, []);
+
   const sameCity =
     from.trim().length > 1 &&
     to.trim().length > 1 &&
@@ -107,9 +178,72 @@ export default function SearchScreen() {
     month.getFullYear() === today.getFullYear() &&
     month.getMonth() === today.getMonth();
 
+  const fromIsHere = !!here && sameText(from, here);
+  const homeCity = passenger?.city?.trim() ?? "";
+  const showHome =
+    !!homeCity && !sameText(from, homeCity) && !(here && sameText(homeCity, here));
+  const locating = location.status === "locating";
+  const blocked = location.status === "denied" && !location.canAsk;
+  const locate = locating
+    ? { title: "Finding you…", note: "Checking your area", label: "Finding your location" }
+    : location.status === "ready" && here
+      ? { title: "Use my current location", note: here, label: "Use my current location, " + here }
+      : blocked
+        ? {
+            title: "Turn on location in Settings",
+            note: "Location is off for Vaya",
+            label: "Turn on location in Settings",
+          }
+        : {
+            title: "Use my current location",
+            note:
+              location.status === "unavailable"
+                ? "We couldn't find you. Tap to try again"
+                : location.status === "denied"
+                  ? "Allow location access to start nearby"
+                  : "Start from where you are",
+            label: "Use my current location",
+          };
+
+  function changeFrom(value: string) {
+    setFrom(value);
+    setFromChosen(true);
+  }
+  function chooseCurrentLocation() {
+    if (locating) return;
+    if (location.status === "ready" && here) {
+      haptic.select();
+      changeFrom(here);
+      return;
+    }
+    haptic.tap();
+    if (blocked) {
+      openLocationSettings();
+      return;
+    }
+    locateCity({ ask: true, force: true })
+      .then((found) => {
+        if (found.status === "ready" && found.city) changeFrom(found.city);
+      })
+      .catch(() => {});
+  }
+  function swap() {
+    haptic.tap();
+    setFrom(to);
+    setTo(from);
+    setFromChosen(true);
+    swapTurn.set(withSpring(swapTurn.get() + 180, SNAP));
+  }
+  function changeSeats(delta: number) {
+    const next = Math.max(1, Math.min(MAX_SEATS, seats + delta));
+    if (next === seats) return;
+    haptic.select();
+    setSeats(next);
+  }
   function submit() {
     if (!canSearch) return;
     Keyboard.dismiss();
+    haptic.commit();
     router.push({
       pathname: "/search-results",
       params: {
@@ -122,30 +256,20 @@ export default function SearchScreen() {
   }
   function openCalendar() {
     Keyboard.dismiss();
+    haptic.tap();
     const selected = date ? new Date(date + "T12:00:00") : today;
     setMonth(new Date(selected.getFullYear(), selected.getMonth(), 1));
     setCalendar(true);
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            style={styles.iconButton}
-            onPress={() =>
-              router.canGoBack() ? router.back() : router.replace("/")
-            }
-          >
-            <Icon ios="arrow.left" android="arrow_back" />
-          </Pressable>
-          <Text style={styles.headerTitle}>Find a ride</Text>
-          <View style={styles.iconButton} />
+          <ScreenHeader title="Find a ride" />
         </View>
         <ScrollView
           contentContainerStyle={styles.content}
@@ -153,29 +277,49 @@ export default function SearchScreen() {
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.eyebrow}>YOUR NEXT JOURNEY</Text>
-          <Text style={styles.heading}>Where to?</Text>
-          <Text style={styles.description}>
-            Find a seat. Share the journey.
-          </Text>
+          <Animated.View entering={enter(0)}>
+            <Text style={styles.eyebrow}>YOUR NEXT JOURNEY</Text>
+            <Text style={styles.heading} accessibilityRole="header">
+              Where to?
+            </Text>
+            <Text style={styles.description}>
+              Find a seat. Share the journey.
+            </Text>
+          </Animated.View>
 
-          <View style={styles.routeCard}>
-            <View style={styles.rail}>
-              <View style={styles.origin} />
-              <View style={styles.connector} />
-              <View style={styles.destination} />
-            </View>
-            <View style={styles.flex}>
-              <View
-                style={[styles.field, focused === "from" && styles.focused]}
-              >
-                <Text style={styles.fieldLabel}>From</Text>
+          <Animated.View entering={enter(1)} style={styles.routeCard}>
+            <View style={styles.routeRow}>
+              <View style={styles.routeMarker}>
+                <RouteDot kind="origin" />
+              </View>
+              <View style={styles.routeCopy}>
+                <View style={styles.routeLabelRow}>
+                  <Text
+                    style={[
+                      styles.routeLabel,
+                      focused === "from" && styles.routeLabelFocused,
+                    ]}
+                  >
+                    From
+                  </Text>
+                  {fromIsHere ? (
+                    <Animated.View
+                      entering={FadeIn.duration(200)}
+                      style={styles.hereTag}
+                    >
+                      <AppIcon name="locate" size={10} color={C.primaryDark} />
+                      <Text style={styles.hereText}>Current location</Text>
+                    </Animated.View>
+                  ) : null}
+                </View>
                 <TextInput
                   accessibilityLabel="Departure city or town"
                   value={from}
-                  onChangeText={setFrom}
+                  onChangeText={changeFrom}
                   placeholder="Departure city"
-                  placeholderTextColor="#7786A0"
+                  placeholderTextColor={C.placeholder}
+                  selectionColor={C.primary}
+                  cursorColor={C.primary}
                   autoCapitalize="words"
                   autoCorrect={false}
                   returnKeyType="next"
@@ -185,16 +329,32 @@ export default function SearchScreen() {
                   style={styles.input}
                 />
               </View>
-              <View style={styles.divider} />
-              <View style={[styles.field, focused === "to" && styles.focused]}>
-                <Text style={styles.fieldLabel}>To</Text>
+            </View>
+            <View style={styles.routeDivider} />
+            <View style={styles.routeRow}>
+              <View style={styles.routeMarker}>
+                <RouteDot kind="destination" />
+              </View>
+              <View style={styles.routeCopy}>
+                <View style={styles.routeLabelRow}>
+                  <Text
+                    style={[
+                      styles.routeLabel,
+                      focused === "to" && styles.routeLabelFocused,
+                    ]}
+                  >
+                    To
+                  </Text>
+                </View>
                 <TextInput
                   ref={destination}
                   accessibilityLabel="Destination city or town"
                   value={to}
                   onChangeText={setTo}
                   placeholder="Destination city"
-                  placeholderTextColor="#7786A0"
+                  placeholderTextColor={C.placeholder}
+                  selectionColor={C.primary}
+                  cursorColor={C.primary}
                   autoCapitalize="words"
                   autoCorrect={false}
                   returnKeyType="search"
@@ -205,149 +365,194 @@ export default function SearchScreen() {
                 />
               </View>
             </View>
-            <Pressable
+            <View style={styles.rail} />
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel="Swap departure and destination"
               style={styles.swap}
-              onPress={() => {
-                setFrom(to);
-                setTo(from);
-              }}
+              onPress={swap}
             >
-              <Icon
-                ios="arrow.up.arrow.down"
-                android="swap_vert"
-                color={C.primary}
-              />
-            </Pressable>
-          </View>
-          {passenger?.city &&
-          from.trim().toLowerCase() !== passenger.city.trim().toLowerCase() ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={"Use " + passenger.city + " as departure"}
-              style={styles.homeCity}
-              onPress={() => setFrom(passenger.city)}
-            >
-              <Icon ios="house" android="home" color={C.primary} />
-              <Text style={styles.link}>Use {passenger.city}</Text>
-            </Pressable>
-          ) : null}
+              <Animated.View style={swapIcon}>
+                <AppIcon name="swap" size={18} color={C.text} />
+              </Animated.View>
+            </PressableScale>
+          </Animated.View>
+
           {sameCity ? (
-            <Text accessibilityLiveRegion="polite" style={styles.error}>
-              Choose a destination different from your departure.
-            </Text>
+            <Animated.View entering={FadeIn.duration(180)} style={styles.errorBox}>
+              <AppIcon name="alert" size={18} color={C.danger} />
+              <Text accessibilityLiveRegion="polite" style={styles.error}>
+                Choose a destination different from your departure.
+              </Text>
+            </Animated.View>
           ) : null}
 
-          <Text style={styles.sectionTitle}>Travel date</Text>
-          <View style={styles.chips}>
-            {[
-              { title: "Any date", value: "" },
-              { title: "Today", value: todayISO },
-              { title: "Tomorrow", value: isoDate(tomorrow) },
-            ].map((option) => (
-              <Pressable
-                key={option.title}
-                accessibilityRole="button"
-                accessibilityState={{ selected: date === option.value }}
-                style={[
-                  styles.chip,
-                  date === option.value && styles.chipActive,
-                ]}
-                onPress={() => setDate(option.value)}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    date === option.value && styles.chipTextActive,
+          {!fromIsHere || showHome ? (
+            <Animated.View entering={enter(2)} style={[styles.card, styles.places]}>
+              {!fromIsHere ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={locate.label}
+                  accessibilityState={{ busy: locating }}
+                  style={({ pressed }) => [
+                    styles.placeRow,
+                    pressed && !locating && styles.rowPressed,
                   ]}
+                  onPress={chooseCurrentLocation}
                 >
-                  {option.title}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={"Choose travel date, " + label(date)}
-            style={styles.dateRow}
-            onPress={openCalendar}
-          >
-            <View style={styles.smallIcon}>
-              <Icon ios="calendar" android="calendar_month" />
-            </View>
-            <View style={styles.flex}>
-              <Text style={styles.rowTitle}>
-                {date ? label(date) : "Choose a date"}
-              </Text>
-              <Text style={styles.rowNote}>
-                {date
-                  ? "Tap to change your travel date"
-                  : "Or keep your plans flexible"}
-              </Text>
-            </View>
-            <Icon ios="chevron.right" android="chevron_right" color={C.muted} />
-          </Pressable>
+                  <View style={styles.placeIcon}>
+                    <AppIcon name="locate" size={17} color={C.primary} />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={styles.placeTitle} numberOfLines={1}>
+                      {locate.title}
+                    </Text>
+                    <Text style={styles.placeNote} numberOfLines={1}>
+                      {locate.note}
+                    </Text>
+                  </View>
+                  {locating ? (
+                    <ActivityIndicator size="small" color={C.primary} />
+                  ) : (
+                    <AppIcon
+                      name={blocked ? "onward" : "chevron"}
+                      size={14}
+                      color={C.placeholder}
+                    />
+                  )}
+                </Pressable>
+              ) : null}
+              {!fromIsHere && showHome ? (
+                <View style={styles.placeDivider} />
+              ) : null}
+              {showHome ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={"Use " + homeCity + " as departure"}
+                  style={({ pressed }) => [
+                    styles.placeRow,
+                    pressed && styles.rowPressed,
+                  ]}
+                  onPress={() => {
+                    haptic.select();
+                    changeFrom(homeCity);
+                  }}
+                >
+                  <View style={[styles.placeIcon, styles.placeIconNeutral]}>
+                    <AppIcon name="home" size={17} color={C.text} />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={styles.placeTitle} numberOfLines={1}>
+                      {"Use " + homeCity}
+                    </Text>
+                    <Text style={styles.placeNote} numberOfLines={1}>
+                      Your home city
+                    </Text>
+                  </View>
+                  <AppIcon name="chevron" size={14} color={C.placeholder} />
+                </Pressable>
+              ) : null}
+            </Animated.View>
+          ) : null}
 
-          <View style={styles.seatRow}>
-            <View style={styles.smallIcon}>
-              <Icon ios="person.2" android="group" />
-            </View>
-            <View style={styles.flex}>
-              <Text style={styles.rowTitle}>Seats</Text>
-              <Text style={styles.rowNote}>
-                For you and your travel companions
-              </Text>
-            </View>
-          </View>
-          <View style={styles.seatPicker}>
-            <Text style={styles.seatValue}>
-              {seats}
-              <Text style={styles.seatUnit}>
-                {" "}
-                {seats === 1 ? "seat" : "seats"}
-              </Text>
+          <Animated.View entering={enter(3)}>
+            <Text style={styles.sectionLabel} accessibilityRole="header">
+              Travel date
             </Text>
-            <View style={styles.stepper}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Remove seat"
-                accessibilityState={{ disabled: seats === 1 }}
-                disabled={seats === 1}
-                style={[styles.step, seats === 1 && styles.disabled]}
-                onPress={() => setSeats((value) => Math.max(1, value - 1))}
-              >
-                <Icon ios="minus" android="remove" />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Add seat"
-                accessibilityState={{ disabled: seats === 8 }}
-                disabled={seats === 8}
-                style={[styles.step, seats === 8 && styles.disabled]}
-                onPress={() => setSeats((value) => Math.min(8, value + 1))}
-              >
-                <Icon ios="plus" android="add" />
-              </Pressable>
+            <View style={styles.chips}>
+              {[
+                { title: "Any date", value: "" },
+                { title: "Today", value: todayISO },
+                { title: "Tomorrow", value: isoDate(tomorrow) },
+              ].map((option) => (
+                <Chip
+                  key={option.title}
+                  label={option.title}
+                  selected={date === option.value}
+                  onPress={() => {
+                    if (date !== option.value) haptic.select();
+                    setDate(option.value);
+                  }}
+                />
+              ))}
             </View>
-          </View>
+            <PressableScale
+              scaleTo={0.98}
+              accessibilityRole="button"
+              accessibilityLabel={"Choose travel date, " + label(date)}
+              style={styles.dateRow}
+              onPress={openCalendar}
+            >
+              <View style={[styles.rowIcon, !!date && styles.rowIconActive]}>
+                <AppIcon
+                  name="calendar"
+                  size={19}
+                  color={date ? C.primary : C.text}
+                />
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>
+                  {date ? label(date) : "Choose a date"}
+                </Text>
+                <Text style={styles.rowNote}>
+                  {date
+                    ? "Tap to change your travel date"
+                    : "Or keep your plans flexible"}
+                </Text>
+              </View>
+              <AppIcon name="chevron" size={14} color={C.placeholder} />
+            </PressableScale>
+          </Animated.View>
+
+          <Animated.View entering={enter(4)}>
+            <Text style={styles.sectionLabel} accessibilityRole="header">
+              Seats
+            </Text>
+            <View style={[styles.card, styles.seats]}>
+              <View style={styles.flex}>
+                <Text style={styles.seatTitle}>
+                  {seats === 1 ? "Just me" : seats + " people"}
+                </Text>
+                <Text style={styles.seatNote}>
+                  For you and your travel companions
+                </Text>
+              </View>
+              <RoundButton
+                accessibilityLabel="Remove seat"
+                disabled={seats === 1}
+                onPress={() => changeSeats(-1)}
+              >
+                <AppIcon name="minus" size={18} color={C.text} />
+              </RoundButton>
+              <View style={styles.seatValue}>
+                <Odometer
+                  value={String(seats)}
+                  height={30}
+                  style={styles.seatNumber}
+                  accessibilityLabel={seats + (seats === 1 ? " seat" : " seats")}
+                />
+              </View>
+              <RoundButton
+                accessibilityLabel="Add seat"
+                disabled={seats === MAX_SEATS}
+                onPress={() => changeSeats(1)}
+              >
+                <AppIcon name="plus" size={18} color={C.text} />
+              </RoundButton>
+            </View>
+          </Animated.View>
         </ScrollView>
-        <View style={styles.footer}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canSearch }}
-            disabled={!canSearch}
-            onPress={submit}
-            style={({ pressed }) => [
-              styles.search,
-              !canSearch && styles.searchDisabled,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Icon ios="magnifyingglass" android="search" color="#FFFFFF" />
-            <Text style={styles.searchText}>Find rides</Text>
-          </Pressable>
-        </View>
+        <SafeAreaView style={styles.footer} edges={["bottom"]}>
+          <View style={styles.footerInner}>
+            <Button
+              label="Find rides"
+              icon="search"
+              arrow
+              disabled={!canSearch}
+              onPress={submit}
+            />
+          </View>
+        </SafeAreaView>
       </KeyboardAvoidingView>
 
       <Modal
@@ -363,380 +568,436 @@ export default function SearchScreen() {
             accessibilityLabel="Close calendar"
             onPress={() => setCalendar(false)}
           />
-          <SafeAreaView style={styles.calendarSafe} edges={["bottom"]}>
-            <ScrollView
-              contentContainerStyle={styles.calendar}
-              showsVerticalScrollIndicator={false}
-            >
-              <View style={styles.calendarHeading}>
-                <Text style={styles.sectionTitle}>Choose your travel date</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close calendar"
-                  style={styles.iconButton}
-                  onPress={() => setCalendar(false)}
-                >
-                  <Icon ios="xmark" android="close" />
-                </Pressable>
-              </View>
-              <View style={styles.monthRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Previous month"
-                  accessibilityState={{ disabled: previousDisabled }}
-                  disabled={previousDisabled}
-                  style={[
-                    styles.iconButton,
-                    previousDisabled && styles.disabled,
-                  ]}
-                  onPress={() =>
-                    setMonth(
-                      (value) =>
-                        new Date(value.getFullYear(), value.getMonth() - 1, 1),
-                    )
-                  }
-                >
-                  <Icon ios="chevron.left" android="chevron_left" />
-                </Pressable>
-                <Text style={styles.rowTitle}>
-                  {new Intl.DateTimeFormat("en-ZA", {
-                    month: "long",
-                    year: "numeric",
-                  }).format(month)}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Next month"
-                  style={styles.iconButton}
-                  onPress={() =>
-                    setMonth(
-                      (value) =>
-                        new Date(value.getFullYear(), value.getMonth() + 1, 1),
-                    )
-                  }
-                >
-                  <Icon ios="chevron.right" android="chevron_right" />
-                </Pressable>
-              </View>
-              <View style={styles.days}>
-                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(
-                  (day) => (
-                    <View key={day} style={styles.dayCell}>
-                      <Text style={styles.weekday}>{day}</Text>
-                    </View>
-                  ),
-                )}
-                {Array.from({ length: offset }, (_, index) => (
-                  <View key={"blank-" + index} style={styles.dayCell} />
-                ))}
-                {Array.from({ length: days }, (_, index) => {
-                  const value = isoDate(
-                    new Date(month.getFullYear(), month.getMonth(), index + 1),
-                  );
-                  const disabled = value < todayISO;
-                  const selected = date === value;
-                  return (
-                    <View key={value} style={styles.dayCell}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={label(value)}
-                        accessibilityState={{ disabled, selected }}
-                        disabled={disabled}
-                        style={[
-                          styles.day,
-                          selected && styles.daySelected,
-                          disabled && styles.disabled,
-                        ]}
-                        onPress={() => {
-                          setDate(value);
-                          setCalendar(false);
-                        }}
-                      >
-                        <Text
-                          style={[
-                            styles.dayText,
-                            selected && styles.dayTextSelected,
-                          ]}
-                        >
-                          {index + 1}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                style={styles.flexible}
-                onPress={() => {
-                  setDate("");
-                  setCalendar(false);
-                }}
+          <Animated.View entering={SHEET_IN} style={styles.sheetWrap}>
+            <SafeAreaView style={styles.sheet} edges={["bottom"]}>
+              <ScrollView
+                contentContainerStyle={styles.calendar}
+                showsVerticalScrollIndicator={false}
               >
-                <Text style={styles.link}>
-                  I&apos;m flexible · search any date
-                </Text>
-              </Pressable>
-            </ScrollView>
-          </SafeAreaView>
+                <View style={styles.handle} />
+                <View style={styles.calendarHeading}>
+                  <Text style={styles.sheetTitle} accessibilityRole="header">
+                    Choose your travel date
+                  </Text>
+                  <IconButton
+                    tone="field"
+                    icon="close"
+                    accessibilityLabel="Close calendar"
+                    onPress={() => setCalendar(false)}
+                  />
+                </View>
+                <View style={styles.monthRow}>
+                  <RoundButton
+                    accessibilityLabel="Previous month"
+                    disabled={previousDisabled}
+                    onPress={() => {
+                      haptic.select();
+                      setMonth(
+                        (value) =>
+                          new Date(value.getFullYear(), value.getMonth() - 1, 1),
+                      );
+                    }}
+                  >
+                    <SymbolView
+                      name={{ ios: "chevron.left", android: "chevron_left", web: "chevron_left" }}
+                      tintColor={C.text}
+                      size={18}
+                    />
+                  </RoundButton>
+                  <Text style={styles.monthTitle}>
+                    {new Intl.DateTimeFormat("en-ZA", {
+                      month: "long",
+                      year: "numeric",
+                    }).format(month)}
+                  </Text>
+                  <RoundButton
+                    accessibilityLabel="Next month"
+                    onPress={() => {
+                      haptic.select();
+                      setMonth(
+                        (value) =>
+                          new Date(value.getFullYear(), value.getMonth() + 1, 1),
+                      );
+                    }}
+                  >
+                    <AppIcon name="chevron" size={18} color={C.text} />
+                  </RoundButton>
+                </View>
+                <View style={styles.days}>
+                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(
+                    (day) => (
+                      <View key={day} style={styles.dayCell}>
+                        <Text style={styles.weekday}>{day}</Text>
+                      </View>
+                    ),
+                  )}
+                  {Array.from({ length: offset }, (_, index) => (
+                    <View key={"blank-" + index} style={styles.dayCell} />
+                  ))}
+                  {Array.from({ length: days }, (_, index) => {
+                    const value = isoDate(
+                      new Date(month.getFullYear(), month.getMonth(), index + 1),
+                    );
+                    const disabled = value < todayISO;
+                    const selected = date === value;
+                    const isToday = value === todayISO;
+                    return (
+                      <View key={value} style={styles.dayCell}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={label(value)}
+                          accessibilityState={{ disabled, selected }}
+                          disabled={disabled}
+                          style={({ pressed }) => [
+                            styles.day,
+                            isToday && styles.dayToday,
+                            selected && styles.daySelected,
+                            pressed && !disabled && !selected && styles.dayPressed,
+                            disabled && styles.disabled,
+                          ]}
+                          onPress={() => {
+                            haptic.select();
+                            setDate(value);
+                            setCalendar(false);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.dayText,
+                              isToday && styles.dayTextToday,
+                              selected && styles.dayTextSelected,
+                            ]}
+                          >
+                            {index + 1}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.flexible, pressed && styles.pressed]}
+                  onPress={() => {
+                    setDate("");
+                    setCalendar(false);
+                  }}
+                >
+                  <Text style={styles.link}>
+                    I&apos;m flexible · search any date
+                  </Text>
+                </Pressable>
+              </ScrollView>
+            </SafeAreaView>
+          </Animated.View>
         </View>
       </Modal>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((C, t) => ({
   safe: { flex: 1, backgroundColor: C.background },
   flex: { flex: 1 },
+  pressed: { opacity: 0.75 },
+  disabled: { opacity: 0.35, boxShadow: [] },
   header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-  },
-  headerTitle: { color: C.text, fontSize: 16, fontWeight: "600" },
-  iconButton: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
+    paddingHorizontal: 20,
+    paddingTop: 4,
   },
   content: {
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
     paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 28
+    paddingTop: 16,
+    paddingBottom: 32,
   },
   eyebrow: {
     color: C.primary,
     fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 1.8,
+    fontWeight: "800",
+    letterSpacing: 1.2,
   },
   heading: {
-    color: Design.color.navy,
-    fontSize: 38,
-    lineHeight: 48,
+    color: C.text,
+    fontSize: 34,
+    lineHeight: 40,
     fontWeight: "800",
-    letterSpacing: -1.5,
-    marginTop: 8
+    letterSpacing: -1.2,
+    marginTop: 8,
   },
   description: {
     color: C.muted,
     fontSize: 15,
     lineHeight: 22,
     marginTop: 6,
-    marginBottom: 28,
   },
+
+  // From / to card, matching the home trip planner
   routeCard: {
+    marginTop: 22,
+    borderRadius: 24,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  routeRow: {
+    height: ROW,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: C.surface,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "#E3EAF5",
-    paddingLeft: 18,
-    paddingRight: 12,
-    boxShadow: Design.shadow.card
+    paddingLeft: 16,
+    paddingRight: 68,
   },
-  rail: { width: 12, height: 94, alignItems: "center", marginRight: 12 },
-  origin: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 3,
-    borderColor: C.primary,
-    backgroundColor: "white",
+  routeMarker: { width: 28, alignItems: "center" },
+  routeCopy: { flex: 1, marginLeft: 8 },
+  routeLabelRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 18 },
+  routeLabel: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  routeLabelFocused: { color: C.primary },
+  hereTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 18,
+    paddingHorizontal: 7,
+    borderRadius: 9,
+    backgroundColor: C.limeSoft,
   },
-  connector: {
-    width: 1,
-    flex: 1,
-    backgroundColor: "#D5E3FA",
-    marginVertical: 6
-  },
-  destination: {
-    width: 12,
-    height: 12,
-    borderRadius: 3,
-    backgroundColor: C.text,
-  },
-  field: { paddingHorizontal: 8, paddingVertical: 14, borderRadius: 10 },
-  focused: {
-    backgroundColor: "#EAF2FF"
-  },
-  fieldLabel: { color: C.muted, fontSize: 12, marginBottom: 3 },
+  hereText: { color: C.primaryDark, fontSize: 11, fontWeight: "700" },
   input: {
     color: C.text,
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "600",
-    minHeight: 36,
+    minHeight: 28,
     padding: 0,
+    marginTop: 2,
+    ...Platform.select({ web: { outlineStyle: "none" } as object }),
   },
-  divider: { height: 1, backgroundColor: C.border, marginHorizontal: 8 },
+  routeDivider: { height: 1, marginLeft: 60, backgroundColor: C.divider },
+  rail: {
+    position: "absolute",
+    left: 29,
+    top: ROW / 2 + 10,
+    height: ROW - 19,
+    width: 0,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: C.border,
+    pointerEvents: "none",
+  },
   swap: {
-    width: 44,
-    height: 44,
-    marginLeft: 4,
-    borderRadius: 22,
-    backgroundColor: "white",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-  homeCity: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    minHeight: 44,
-    marginTop: 4,
-  },
-  link: { color: C.primary, fontSize: 14, fontWeight: "600" },
-  error: { color: "#B42318", fontSize: 13, lineHeight: 20, marginTop: 12 },
-  sectionTitle: {
-    color: C.text,
-    fontSize: 18,
-    fontWeight: "700",
-    marginTop: 26,
-    marginBottom: 14,
-  },
-  chips: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  chip: {
-    minHeight: 44,
-    paddingHorizontal: 18,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: C.border,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF"
-  },
-  chipActive: {
-    backgroundColor: Design.color.primary,
-    borderColor: Design.color.primary
-  },
-  chipText: { color: C.muted, fontSize: 14, fontWeight: "600" },
-  chipTextActive: { color: "white" },
-  dateRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: C.border,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 16,
+    position: "absolute",
+    right: 14,
+    top: ROW - 20,
+    width: 40,
+    height: 40,
     borderRadius: 20,
+    backgroundColor: C.field,
     borderWidth: 1,
     borderColor: C.border,
-    marginTop: 14
-  },
-  smallIcon: { width: 28, alignItems: "center" },
-  rowTitle: { color: C.text, fontSize: 16, fontWeight: "600" },
-  rowNote: { color: C.muted, fontSize: 12, lineHeight: 18, marginTop: 4 },
-  seatRow: {
-    flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingTop: 22,
+    justifyContent: "center",
   },
-  seatPicker: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 16,
-    paddingLeft: 40,
-  },
-  seatValue: { color: C.text, fontSize: 28, fontWeight: "700" },
-  seatUnit: { color: C.muted, fontSize: 14, fontWeight: "400" },
-  stepper: { flexDirection: "row", gap: 10 },
-  step: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
+
+  // Shared card for the place shortcuts and the seat stepper
+  card: {
+    borderRadius: 22,
     backgroundColor: C.surface,
     borderWidth: 1,
     borderColor: C.border,
-    alignItems: "center",
-    justifyContent: "center"
+    overflow: "hidden",
   },
-  disabled: { opacity: 0.3 },
+
+  // Current location and home city shortcuts
+  places: { marginTop: 12 },
+  placeRow: {
+    minHeight: 62,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  rowPressed: { backgroundColor: C.field },
+  placeDivider: { height: 1, marginLeft: 62, backgroundColor: C.divider },
+  placeIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  placeIconNeutral: { backgroundColor: C.field },
+  placeTitle: { color: C.text, fontSize: 15, fontWeight: "600" },
+  placeNote: { color: C.muted, fontSize: 13, marginTop: 2 },
+  errorBox: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: Design.radius.control,
+    backgroundColor: C.dangerSoft,
+  },
+  error: { flex: 1, color: C.danger, fontSize: 13, lineHeight: 19, fontWeight: "600" },
+
+  // Date
+  sectionLabel: {
+    color: C.muted,
+    fontSize: 13,
+    fontWeight: "700",
+    marginTop: 28,
+    marginBottom: 10,
+    marginLeft: 4,
+  },
+  chips: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+  dateRow: {
+    marginTop: 12,
+    minHeight: 68,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 22,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  rowIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: C.field,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowIconActive: { backgroundColor: C.limeSoft },
+  rowTitle: { color: C.text, fontSize: 16, fontWeight: "700" },
+  rowNote: { color: C.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
+
+  // Seats
+  seats: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14 },
+  seatTitle: { color: C.text, fontSize: 16, fontWeight: "700" },
+  seatNote: { color: C.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
+  seatValue: { minWidth: 26, alignItems: "center" },
+  seatNumber: { color: C.text, fontSize: 24, fontWeight: "800", letterSpacing: -0.5 },
+  round: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: C.field,
+  },
+
+  // Sticky footer
   footer: {
+    backgroundColor: C.background,
+    borderTopWidth: 1,
+    borderTopColor: C.divider,
+  },
+  footerInner: {
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 14,
-    borderTopWidth: 1,
-    borderTopColor: "#E2E9F4",
-    backgroundColor: "#FFFFFF"
+    paddingBottom: 12,
   },
-  search: {
-    minHeight: 56,
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: C.primary,
-    borderRadius: 16,
-    padding: 14,
-  },
-  searchDisabled: { backgroundColor: "#A3B9DE" },
-  searchText: { color: "white", fontSize: 16, fontWeight: "700" },
-  pressed: { opacity: 0.75 },
+
+  // Calendar sheet
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "#11234066",
+    backgroundColor: t.dark ? "rgba(0, 0, 0, 0.6)" : "rgba(23, 18, 15, 0.45)",
   },
   backdrop: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
-  calendarSafe: {
-    backgroundColor: "white",
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    maxHeight: "90%" as const,
+  sheetWrap: {
     width: "100%",
     maxWidth: 600,
+    maxHeight: "90%" as const,
     alignSelf: "center",
   },
+  sheet: {
+    flexShrink: 1,
+    backgroundColor: C.surface,
+    borderTopLeftRadius: Design.radius.sheet,
+    borderTopRightRadius: Design.radius.sheet,
+    borderWidth: t.dark ? 1 : 0,
+    borderBottomWidth: 0,
+    borderColor: C.border,
+    boxShadow: t.shadow.float,
+  },
   calendar: { paddingHorizontal: 20, paddingBottom: 12 },
+  handle: {
+    alignSelf: "center",
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: C.border,
+    marginTop: 10,
+    marginBottom: 14,
+  },
   calendarHeading: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 12,
+  },
+  sheetTitle: {
+    flex: 1,
+    color: C.text,
+    fontSize: 20,
+    fontWeight: "800",
+    letterSpacing: -0.5,
   },
   monthRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 8,
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  monthTitle: {
+    color: C.text,
+    fontSize: 16,
+    fontWeight: "800",
+    letterSpacing: -0.2,
   },
   days: { flexDirection: "row", flexWrap: "wrap" },
   dayCell: {
     width: "14.285714%",
-    minHeight: 46,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
   },
-  weekday: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  weekday: { color: C.muted, fontSize: 12, fontWeight: "700" },
   day: {
     width: "100%",
-    minHeight: 46,
-    borderRadius: 23,
+    maxWidth: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },
-  daySelected: { backgroundColor: C.primary },
-  dayText: { color: C.text, fontSize: 15, fontWeight: "500" },
-  dayTextSelected: { color: "white" },
+  dayToday: { borderWidth: 1.5, borderColor: C.lime },
+  dayPressed: { backgroundColor: C.field },
+  daySelected: { backgroundColor: C.lime, borderColor: C.lime, boxShadow: t.shadow.button },
+  dayText: { color: C.text, fontSize: 15, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  dayTextToday: { color: C.primary, fontWeight: "800" },
+  dayTextSelected: { color: C.onLime, fontWeight: "800" },
   flexible: {
     minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 12,
-  }
-});
+  },
+  link: { color: C.primary, fontSize: 14, fontWeight: "700" },
+}));

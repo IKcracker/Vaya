@@ -9,5 +9,5 @@ export const toneStyles: Record<BookingTone, { badge: object; text: object }> = 
   warning: StyleSheet.create({ badge: { backgroundColor: C.warningSoft }, text: { color: C.warning } }),
   success: StyleSheet.create({ badge: { backgroundColor: C.successSoft }, text: { color: C.success } }),
   info: StyleSheet.create({ badge: { backgroundColor: C.primarySoft }, text: { color: C.primaryDark } }),
-  neutral: StyleSheet.create({ badge: { backgroundColor: "#EEF1F6" }, text: { color: C.muted } }),
+  neutral: StyleSheet.create({ badge: { backgroundColor: "#F0EAE4" }, text: { color: C.muted } }),
 };

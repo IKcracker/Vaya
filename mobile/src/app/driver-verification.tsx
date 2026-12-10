@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   summaryBadgeText: {
-    color: "#1765F3",
+    color: "#B8410C",
     fontSize: 12,
     fontWeight: "600",
     flexShrink: 1,
@@ -666,7 +666,7 @@ const styles = StyleSheet.create({
   fileBox: {
     marginTop: 10,
     flexDirection: "row",
-    backgroundColor: "#F8FAFC",
+    backgroundColor: "#F8F9F5",
     borderRadius: 10,
     padding: 10,
   },
@@ -703,7 +703,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   uploadText: {
-    color: "#1765F3",
+    color: "#B8410C",
     fontSize: 14,
     fontWeight: "600",
     flexShrink: 1,

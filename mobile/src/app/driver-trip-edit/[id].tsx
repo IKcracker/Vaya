@@ -24,7 +24,7 @@ import {
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 const BLUE = Design.color.primary;
-const NAVY = "#102C60";
+const NAVY = "#16201B";
 const BG = Design.color.background;
 const SURFACE = "#FFFFFF";
 const TEXT = Design.color.text;
@@ -714,12 +714,12 @@ const styles = StyleSheet.create({
     width: 9,
     height: 9,
     borderRadius: 5,
-    backgroundColor: "#98A2B3",
+    backgroundColor: "#9AA29D",
   },
   routeLine: {
     width: 1,
     flex: 1,
-    backgroundColor: "#D9DEE7",
+    backgroundColor: "#D8DCD3",
     marginVertical: 4,
   },
   destinationDot: {
@@ -770,8 +770,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   schedulePressed: {
-    borderColor: "#9DC5FA",
-    backgroundColor: "#F8FBFF",
+    borderColor: "#FF6B2C",
+    backgroundColor: "#F7F8F3",
   },
   scheduleIcon: { color: BLUE, fontSize: 17, fontWeight: "600", flexShrink: 1 },
   cardLabel: { color: MUTED, fontSize: 12, fontWeight: "600", flexShrink: 1 },
@@ -810,7 +810,7 @@ const styles = StyleSheet.create({
     borderColor: LINE,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#F8F9F5",
     height: 44,
   },
   stepButton: {
@@ -837,7 +837,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: LINE,
     borderRadius: 11,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#F8F9F5",
     paddingHorizontal: 10,
   },
   currency: { color: TEXT, fontSize: 14, fontWeight: "600", flexShrink: 1 },
@@ -873,7 +873,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   summaryLabel: {
-    color: "#72AFFF",
+    color: "#FF6B2C",
     fontSize: 12,
     fontWeight: "600",
     letterSpacing: 0.9,
@@ -886,7 +886,7 @@ const styles = StyleSheet.create({
     marginTop: 5,
     flexShrink: 1,
   },
-  summaryMeta: { color: "#A9B6CA", fontSize: 12, marginTop: 5, flexShrink: 1 },
+  summaryMeta: { color: "#9AA39D", fontSize: 12, marginTop: 5, flexShrink: 1 },
   summaryFare: { alignItems: "flex-end" },
   summaryFareValue: {
     color: "#FFFFFF",
@@ -895,7 +895,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   summaryFareLabel: {
-    color: "#8FA0B8",
+    color: "#8A948E",
     fontSize: 12,
     marginTop: 2,
     flexShrink: 1,
@@ -932,7 +932,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 10,
   },
-  saveButtonDisabled: { backgroundColor: "#B7D5FA" },
+  saveButtonDisabled: { backgroundColor: "#C5D0CA" },
   savePressed: { opacity: 0.86, transform: [{ scale: 0.995 }] },
   saveButtonText: {
     color: "#FFFFFF",
@@ -961,7 +961,7 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(8, 15, 30, 0.38)",
+    backgroundColor: "rgba(8,12,10, 0.38)",
   },
   sheet: {
     backgroundColor: SURFACE,
@@ -975,7 +975,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#D0D5DD",
+    backgroundColor: "#D3D7CF",
     alignSelf: "center",
     marginBottom: 14,
   },

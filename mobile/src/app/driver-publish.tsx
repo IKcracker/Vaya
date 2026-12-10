@@ -25,7 +25,7 @@ import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 import { useTravelMode } from "@/providers/travel-mode-provider";
 
 const BLUE = Design.color.primary;
-const NAVY = "#102C60";
+const NAVY = "#16201B";
 const BG = Design.color.background;
 const SURFACE = "#FFFFFF";
 const TEXT = Design.color.text;
@@ -277,7 +277,7 @@ export default function PublishDriverTripScreen() {
                 returnKeyType="next"
                 style={styles.routeInput}
                 placeholder="Johannesburg"
-                placeholderTextColor="#98A2B3"
+                placeholderTextColor="#9AA29D"
               />
             </View>
 
@@ -293,7 +293,7 @@ export default function PublishDriverTripScreen() {
                 returnKeyType="done"
                 style={styles.routeInput}
                 placeholder="Durban"
-                placeholderTextColor="#98A2B3"
+                placeholderTextColor="#9AA29D"
               />
             </View>
           </View>
@@ -457,7 +457,7 @@ export default function PublishDriverTripScreen() {
                 keyboardType="decimal-pad"
                 style={styles.moneyInput}
                 placeholder="280"
-                placeholderTextColor="#98A2B3"
+                placeholderTextColor="#9AA29D"
               />
             </View>
           </View>
@@ -756,12 +756,12 @@ const styles = StyleSheet.create({
     width: 9,
     height: 9,
     borderRadius: 5,
-    backgroundColor: "#98A2B3",
+    backgroundColor: "#9AA29D",
   },
   routeLine: {
     width: 1,
     flex: 1,
-    backgroundColor: "#D9DEE7",
+    backgroundColor: "#D8DCD3",
     marginVertical: 4,
   },
   destinationDot: {
@@ -811,13 +811,13 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 10,
   },
-  vehicleOptionActive: { borderColor: "#84ADFF", backgroundColor: "#F5F9FF" },
+  vehicleOptionActive: { borderColor: "#FF6B2C", backgroundColor: "#FAF6F3" },
   vehicleRadio: {
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: "#98A2B3",
+    borderColor: "#9AA29D",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -829,7 +829,7 @@ const styles = StyleSheet.create({
     backgroundColor: BLUE,
   },
   vehicleName: { color: TEXT, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-  vehicleNameActive: { color: "#1765F3" },
+  vehicleNameActive: { color: "#B8410C" },
   vehicleMeta: { color: MUTED, fontSize: 12, marginTop: 3, flexShrink: 1 },
   primaryVehicleBadge: {
     borderRadius: 999,
@@ -906,8 +906,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   schedulePressed: {
-    borderColor: "#9DC5FA",
-    backgroundColor: "#F8FBFF",
+    borderColor: "#FF6B2C",
+    backgroundColor: "#F7F8F3",
   },
   scheduleIcon: {
     color: BLUE,
@@ -965,7 +965,7 @@ const styles = StyleSheet.create({
     borderColor: LINE,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#F8F9F5",
     height: 44,
   },
   stepButton: {
@@ -999,7 +999,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: LINE,
     borderRadius: 11,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#F8F9F5",
     paddingHorizontal: 10,
   },
   currency: {
@@ -1034,7 +1034,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   quickFareActive: {
-    borderColor: "#9DC5FA",
+    borderColor: "#FF6B2C",
     backgroundColor: Design.color.primarySoft,
   },
   quickFareText: {
@@ -1064,7 +1064,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   summarySchedule: {
-    color: "#A9B6CA",
+    color: "#9AA39D",
     fontSize: 14,
     marginTop: 5,
     flexShrink: 1,
@@ -1079,7 +1079,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   fareBadgeLabel: {
-    color: "#8FA0B8",
+    color: "#8A948E",
     fontSize: 12,
     marginTop: 2,
     flexShrink: 1,
@@ -1088,12 +1088,12 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#263955",
+    borderTopColor: "#241D18",
     flexDirection: "row",
     justifyContent: "space-between",
   },
   summaryMeta: {
-    color: "#A9B6CA",
+    color: "#9AA39D",
     fontSize: 12,
     fontWeight: "700",
     flexShrink: 1,
@@ -1153,7 +1153,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   publishButtonDisabled: {
-    backgroundColor: "#B7D5FA",
+    backgroundColor: "#C5D0CA",
   },
   publishPressed: {
     opacity: 0.86,
@@ -1183,7 +1183,7 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(8, 15, 30, 0.38)",
+    backgroundColor: "rgba(8,12,10, 0.38)",
   },
   sheet: {
     backgroundColor: SURFACE,
@@ -1197,7 +1197,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#D0D5DD",
+    backgroundColor: "#D3D7CF",
     alignSelf: "center",
     marginBottom: 14,
   },

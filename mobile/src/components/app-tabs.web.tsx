@@ -14,23 +14,26 @@ import {
   View,
 } from "react-native";
 import { Design } from "@/constants/design";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { AppIcon, type AppIconName } from "./app-icon";
+
+const C = Design.color;
 
 export default function AppTabs() {
   const { mode, loading } = useTravelMode();
+  const scheme = useColorScheme();
   if (loading)
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color={Design.color.primary} />
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.background }}>
+        <ActivityIndicator color={C.primary} />
       </View>
     );
   const driving = mode === "driver";
+  const dark = scheme === "dark" || driving;
   return (
     <Tabs style={styles.root}>
       <TabSlot style={styles.content} />
-      <TabList
-        style={[styles.list, driving && { backgroundColor: Design.color.text }]}
-      >
+      <TabList style={[styles.list, dark && styles.listDark]}>
         <TabTrigger name="home" href="/" asChild>
           <TabButton icon={driving ? "car" : "home"}>{driving ? "Dashboard" : "Home"}</TabButton>
         </TabTrigger>
@@ -60,6 +63,9 @@ function TabButton({
   ...props
 }: TabButtonProps) {
   const { mode } = useTravelMode();
+  const dark = useColorScheme() === "dark" || mode === "driver";
+  // White bar in light mode, ink bar in dark mode and for drivers; the selected tab is a sunset-orange pill with ink content.
+  const iconColor = isFocused ? C.ink : dark ? C.onInkMuted : C.muted;
   return (
     <Pressable
       {...props}
@@ -72,13 +78,14 @@ function TabButton({
         pressed && styles.pressed,
       ]}
     >
-      <AppIcon name={icon} size={21} color={isFocused ? Design.color.primary : mode === "driver" ? "#A5B8D9" : "#8190A8"} />
+      <AppIcon name={icon} size={20} color={iconColor} />
       <Text
         style={[
           styles.label,
-          mode === "driver" && { color: "#A5B8D9" },
+          dark && styles.labelDark,
           isFocused && styles.activeLabel,
         ]}
+        numberOfLines={1}
       >
         {children}
       </Text>
@@ -87,7 +94,7 @@ function TabButton({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Design.color.background },
+  root: { flex: 1, backgroundColor: C.background },
   content: { flex: 1 },
   list: {
     position: "absolute",
@@ -95,30 +102,31 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     width: "92%",
     maxWidth: 560,
-    minHeight: 74,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
+    minHeight: 70,
+    padding: 7,
     borderWidth: 1,
-    borderColor: "#E3EAF4",
-    borderRadius: 25,
-    boxShadow: "0px 8px 32px rgba(13,33,72,0.12)",
-    backgroundColor: "#FFFFFF",
+    borderColor: C.border,
+    borderRadius: Design.radius.pill,
+    boxShadow: Design.shadow.float,
+    backgroundColor: C.surface,
     flexDirection: "row",
     justifyContent: "center",
     gap: 4,
   },
+  listDark: { backgroundColor: C.ink, borderColor: C.inkLine, boxShadow: "0px 14px 40px rgba(0, 0, 0, 0.35)" },
   tab: {
     flex: 1,
     maxWidth: 140,
-    minHeight: 54,
-    borderRadius: 18,
+    minHeight: 56,
+    borderRadius: Design.radius.pill,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 6,
-    gap: 5,
+    gap: 4,
   },
-  active: { backgroundColor: Design.color.primarySoft },
-  label: { fontSize: 12, fontWeight: "600", color: Design.color.muted },
-  activeLabel: { color: Design.color.primary, fontWeight: "600" },
-  pressed: { opacity: 0.65 },
+  active: { backgroundColor: C.lime },
+  label: { fontSize: 12, fontWeight: "600", color: C.muted },
+  labelDark: { color: C.onInkMuted },
+  activeLabel: { color: C.ink, fontWeight: "700" },
+  pressed: { opacity: 0.7 },
 });

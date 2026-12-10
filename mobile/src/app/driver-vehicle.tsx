@@ -318,7 +318,7 @@ export default function DriverVehicleScreen() {
                 }
                 style={styles.input}
                 placeholder="Toyota"
-                placeholderTextColor="#98A2B3"
+                placeholderTextColor="#9AA29D"
               />
             </Field>
             <Field label="Model">
@@ -330,7 +330,7 @@ export default function DriverVehicleScreen() {
                 }
                 style={styles.input}
                 placeholder="Corolla"
-                placeholderTextColor="#98A2B3"
+                placeholderTextColor="#9AA29D"
               />
             </Field>
             <View style={styles.twoColumns}>
@@ -348,7 +348,7 @@ export default function DriverVehicleScreen() {
                     keyboardType="number-pad"
                     style={styles.input}
                     placeholder="2022"
-                    placeholderTextColor="#98A2B3"
+                    placeholderTextColor="#9AA29D"
                   />
                 </Field>
               </View>
@@ -362,7 +362,7 @@ export default function DriverVehicleScreen() {
                     }
                     style={styles.input}
                     placeholder="White"
-                    placeholderTextColor="#98A2B3"
+                    placeholderTextColor="#9AA29D"
                   />
                 </Field>
               </View>
@@ -377,7 +377,7 @@ export default function DriverVehicleScreen() {
                 autoCapitalize="characters"
                 style={styles.input}
                 placeholder="AB 12 CD GP"
-                placeholderTextColor="#98A2B3"
+                placeholderTextColor="#9AA29D"
               />
             </Field>
             <Pressable
@@ -582,7 +582,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#F2F4F7",
+    backgroundColor: "#F0F2EC",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -600,7 +600,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: LINE,
     borderRadius: 10,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#F8F9F5",
     color: TEXT,
     paddingHorizontal: 12,
     fontSize: 15,
@@ -704,7 +704,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   verifyText: {
-    color: "#1765F3",
+    color: "#B8410C",
     fontSize: 14,
     fontWeight: "600",
     flexShrink: 1,

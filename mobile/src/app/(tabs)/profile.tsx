@@ -1,54 +1,52 @@
 import { useTravelMode } from "@/providers/travel-mode-provider";
 import DriverProfile from "../driver-profile";
 import { ScreenState } from "@/components/screen-state";
-import { SymbolView } from "expo-symbols";
+import { AppIcon, type AppIconName } from "@/components/app-icon";
+import { Badge, Button, IconButton, type BadgeTone } from "@/components/ui/kit";
+import { PressableScale, Skeleton, enter } from "@/components/ui/motion";
 import { Design } from "@/constants/design";
+import { themedStyles, useColors } from "@/hooks/use-design";
+import { haptic } from "@/lib/haptics";
+import { initials } from "@/lib/trip-format";
+import { LightOnly } from "@/providers/appearance-provider";
 import { Image } from "expo-image";
 import { useState, useCallback } from "react";
-import { useRouter, useFocusEffect } from "expo-router";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useRouter, useFocusEffect, type Href } from "expo-router";
+import { ScrollView, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { fetchMobileDriver, MobileDriver } from "@/lib/auth";
 import { API_URL } from "@/lib/api";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const GREEN = Design.color.primary;
-const GREEN_DARK = "#1765F3";
-const BG = Design.color.background;
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((v) => v[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-function joinedLabel(value?: string) {
+function joinedValue(value?: string) {
   return value
-    ? `Member since ${new Intl.DateTimeFormat("en-ZA", { month: "short", year: "numeric" }).format(new Date(value))}`
-    : "Vaya member";
+    ? new Intl.DateTimeFormat("en-ZA", { month: "short", year: "numeric" }).format(new Date(value))
+    : "New";
 }
-function driverTone(status?: string) {
-  if (status === "Approved") return { bg: "#ECFDF3", text: "#027A48" };
-  if (status === "Rejected" || status === "Suspended")
-    return { bg: "#FFF1F0", text: "#B42318" };
-  return { bg: "#FFFAEB", text: "#B54708" };
+function driverTone(status?: string): BadgeTone {
+  if (status === "Approved") return "success";
+  if (status === "Rejected" || status === "Suspended") return "danger";
+  return "warning";
 }
+
+type MenuItem = { icon: AppIconName; title: string; subtitle: string; href: Href };
+
+const ACCOUNT: MenuItem[] = [
+  { icon: "profile", title: "Personal Details", subtitle: "Name, phone and home city", href: "/profile-edit" },
+  { icon: "card", title: "Payment Methods", subtitle: "PayFast checkout and payment activity", href: "/payment-methods" },
+  { icon: "lock", title: "Privacy & Security", subtitle: "Photo visibility, location sharing and sign-in", href: "/privacy-security" },
+];
+
+const GENERAL: MenuItem[] = [
+  { icon: "bell", title: "Notifications", subtitle: "Trip updates and alerts", href: "/notifications" },
+  { icon: "help", title: "Help & Support", subtitle: "Answers, support requests and safety", href: "/help-support" },
+];
 
 function PassengerProfileScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const router = useRouter();
   const { setMode } = useTravelMode();
   const { loading, session, user, passenger, signOut } = usePassengerAuth();
@@ -72,8 +70,13 @@ function PassengerProfileScreen() {
   if (loading)
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <ActivityIndicator color={GREEN} />
+        <View style={styles.page} accessible accessibilityRole="progressbar" accessibilityLabel="Loading profile">
+          <View style={styles.topBar}>
+            <Skeleton style={styles.skeletonTitle} />
+          </View>
+          <Skeleton style={styles.skeletonHero} />
+          <Skeleton style={styles.skeletonLabel} />
+          <Skeleton style={styles.skeletonGroup} />
         </View>
       </SafeAreaView>
     );
@@ -85,7 +88,7 @@ function PassengerProfileScreen() {
 
   const displayName = passenger?.name || user?.name || "Vaya Passenger";
   const email = passenger?.email || user?.email || "";
-  const tone = driverTone(driver?.status);
+  const city = passenger?.city?.trim();
   const imageSource = passenger?.profileImageUrl
     ? {
         uri: `${API_URL}${passenger.profileImageUrl}`,
@@ -99,457 +102,383 @@ function PassengerProfileScreen() {
         contentContainerStyle={styles.page}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>Profile</Text>
-          <Pressable
-            accessibilityRole="button"
+        <Animated.View entering={enter(0)} style={styles.topBar}>
+          <Text style={styles.title} accessibilityRole="header">
+            Profile
+          </Text>
+          <IconButton
+            icon="settings"
             accessibilityLabel="Open settings"
             onPress={() => router.push("/settings")}
-            style={styles.settings}
-          >
-            <SymbolView
-              name={{ ios: "gearshape", android: "settings", web: "settings" }}
-              tintColor={TEXT}
-              size={20}
-            />
-          </Pressable>
-        </View>
+          />
+        </Animated.View>
 
-        <View style={styles.identity}>
-          <View style={styles.avatar}>
-            {imageSource ? (
-              <Image
-                source={imageSource}
-                style={styles.avatarImage}
-                contentFit="cover"
-              />
-            ) : (
-              <Text style={styles.avatarText}>{initials(displayName)}</Text>
-            )}
+        <Animated.View entering={enter(1)} style={styles.hero}>
+          <View pointerEvents="none" style={styles.heroGlow} />
+          <View style={styles.identity}>
+            <View style={styles.ring}>
+              <View style={styles.avatar}>
+                {imageSource ? (
+                  <Image
+                    source={imageSource}
+                    style={styles.avatarImage}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Text style={styles.avatarText}>{initials(displayName)}</Text>
+                )}
+              </View>
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.name} numberOfLines={2}>
+                {displayName}
+              </Text>
+              {email ? (
+                <Text style={styles.email} numberOfLines={1}>
+                  {email}
+                </Text>
+              ) : null}
+              {city ? (
+                <View style={styles.cityRow}>
+                  <AppIcon name="pin" size={13} color={C.primary} />
+                  <Text style={styles.city} numberOfLines={1}>
+                    {city}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </View>
-          <Text style={styles.name}>{displayName}</Text>
-          <Text style={styles.email}>{email}</Text>
-          <Text style={styles.member}>{joinedLabel(passenger?.joinedAt)}</Text>
-          <Pressable
+
+          <View style={styles.stats}>
+            <Stat value={String(passenger?.tripsCount ?? 0)} label="Trips" />
+            <View style={styles.statDivider} />
+            <Stat value={joinedValue(passenger?.joinedAt)} label="Member since" />
+            <View style={styles.statDivider} />
+            <Stat value={passenger?.status || "Active"} label="Status" />
+          </View>
+
+          <PressableScale
+            scaleTo={0.97}
             accessibilityRole="button"
             onPress={() => router.push("/profile-edit")}
             style={styles.edit}
           >
+            <AppIcon name="edit" size={15} color={C.text} />
             <Text style={styles.editText}>Edit Profile</Text>
-          </Pressable>
-        </View>
+          </PressableScale>
+        </Animated.View>
 
-        <View style={styles.stats}>
-          <Stat value={String(passenger?.tripsCount ?? 0)} label="Trips" />
-          <Stat value={passenger?.city || "—"} label="Home" />
-          <Stat value={passenger?.status || "Active"} label="Status" />
-        </View>
-
-        <Text style={styles.section}>Account</Text>
-        <View style={styles.menu}>
-          <MenuRow
-            icon="👤"
-            title="Personal Details"
-            onPress={() => router.push("/profile-edit")}
-          />
-          <MenuRow
-            icon="💳"
-            title="Payment Methods"
-            onPress={() => router.push("/payment-methods")}
-          />
-          <MenuRow
-            icon="🔒"
-            title="Privacy & Security"
-            onPress={() => router.push("/privacy-security")}
-          />
-          <MenuRow
-            icon="🔔"
-            title="Notifications"
-            onPress={() => router.push("/notifications")}
-          />
-          <MenuRow
-            icon="?"
-            title="Help & Support"
-            onPress={() => router.push("/help-support")}
-            last
-          />
-        </View>
-
-        <Text style={styles.section}>Driver</Text>
-        <View style={styles.driverCard}>
-          <View style={styles.driverTop}>
-            <View style={styles.driverIcon}>
-              <SymbolView
-                name={{
-                  ios: "car",
-                  android: "directions_car",
-                  web: "directions_car",
-                }}
-                tintColor={GREEN_DARK}
-                size={22}
+        <Animated.View entering={enter(2)}>
+          <Text style={styles.groupLabel}>Account</Text>
+          <View style={styles.group}>
+            {ACCOUNT.map((item, index) => (
+              <MenuRow
+                key={item.title}
+                item={item}
+                onPress={() => router.push(item.href)}
+                last={index === ACCOUNT.length - 1}
               />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.driverTitle}>
-                {driver ? "Driver Profile" : "Become a Driver"}
-              </Text>
-              <Text style={styles.driverNote}>
-                {driver
-                  ? driver.vehicle || driver.checks
-                  : "Offer rides and earn from trips you already make."}
-              </Text>
-            </View>
-            {driver ? (
-              <View style={[styles.driverStatus, { backgroundColor: tone.bg }]}>
-                <Text style={[styles.driverStatusText, { color: tone.text }]}>
-                  {driver.status}
+            ))}
+          </View>
+        </Animated.View>
+
+        <Animated.View entering={enter(3)}>
+          <Text style={styles.groupLabel}>General</Text>
+          <View style={styles.group}>
+            {GENERAL.map((item, index) => (
+              <MenuRow
+                key={item.title}
+                item={item}
+                onPress={() => router.push(item.href)}
+                last={index === GENERAL.length - 1}
+              />
+            ))}
+          </View>
+        </Animated.View>
+
+        <Animated.View entering={enter(4)}>
+          <Text style={styles.groupLabel}>Driver</Text>
+          <View style={styles.driverCard}>
+            <View pointerEvents="none" style={styles.driverGlow} />
+            <View style={styles.driverTop}>
+              <View style={styles.driverIcon}>
+                <AppIcon name="car" size={20} color={C.onLime} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.driverTitle}>
+                  {driver ? "Driver Profile" : "Become a Driver"}
+                </Text>
+                <Text style={styles.driverNote}>
+                  {driver
+                    ? driver.vehicle || driver.checks
+                    : "Offer rides and earn from trips you already make."}
                 </Text>
               </View>
-            ) : null}
+              {driver ? <Badge label={driver.status} tone={driverTone(driver.status)} /> : null}
+            </View>
+            <Button
+              label={driver ? "Switch to Driver Mode" : "Start Driver Setup"}
+              arrow
+              onPress={() => {
+                haptic.tap();
+                setMode("driver");
+                router.replace("/");
+              }}
+              style={styles.driverButton}
+            />
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setMode("driver");
-              router.replace("/");
-            }}
-            style={styles.driverButton}
-          >
-            <Text style={styles.driverButtonText}>
-              {driver ? "Switch to Driver Mode" : "Start Driver Setup"}
-            </Text>
-          </Pressable>
-        </View>
+        </Animated.View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void signOut()}
-          style={styles.signOut}
-        >
-          <Text style={styles.signOutText}>Sign Out</Text>
-        </Pressable>
+        <Animated.View entering={enter(5)}>
+          <Button
+            label="Sign Out"
+            variant="danger"
+            icon="logout"
+            onPress={() => void signOut()}
+            style={styles.signOut}
+          />
+        </Animated.View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 function Stat({ value, label }: { value: string; label: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.stat}>
       <Text style={styles.statValue} numberOfLines={1}>
         {value}
       </Text>
-      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statLabel} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
-const accountIcons = {
-  "👤": ["person", "person"],
-  "💳": ["creditcard", "credit_card"],
-  "🔒": ["lock", "lock"],
-  "🔔": ["bell", "notifications"],
-  "?": ["questionmark.circle", "help"],
-} as const;
 
 function MenuRow({
-  icon,
-  title,
+  item,
   onPress,
   last,
 }: {
-  icon: keyof typeof accountIcons;
-  title: string;
+  item: MenuItem;
   onPress: () => void;
   last?: boolean;
 }) {
+  const styles = useStyles();
+  const C = useColors();
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={[styles.row, !last && styles.border]}
-    >
-      <View style={styles.rowIcon}>
-        <SymbolView
-          name={{
-            ios: accountIcons[icon][0],
-            android: accountIcons[icon][1],
-            web: accountIcons[icon][1],
-          }}
-          tintColor={GREEN_DARK}
-          size={20}
-        />
-      </View>
-      <Text style={styles.rowTitle}>{title}</Text>
-      <Text style={styles.chevron}>›</Text>
-    </Pressable>
+    <>
+      <PressableScale
+        scaleTo={0.98}
+        accessibilityRole="button"
+        onPress={onPress}
+        style={styles.row}
+      >
+        <View style={styles.rowIcon}>
+          <AppIcon name={item.icon} size={18} color={C.primary} />
+        </View>
+        <View style={styles.flex}>
+          <Text style={styles.rowTitle} numberOfLines={1}>
+            {item.title}
+          </Text>
+          <Text style={styles.rowSubtitle} numberOfLines={1}>
+            {item.subtitle}
+          </Text>
+        </View>
+        <AppIcon name="chevron" size={15} color={C.placeholder} />
+      </PressableScale>
+      {last ? null : <View style={styles.divider} />}
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
-  page: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 105,
-    width: "100%",
-    maxWidth: 600,
-    alignSelf: "center",
-  },
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-  },
-  header: {
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  page: { ...Design.page, paddingBottom: 120 },
+  flex: { flex: 1 },
+
+  topBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 20,
-    minHeight: 48,
+    gap: 12,
+    minHeight: 52,
+    marginBottom: 14,
   },
   title: {
-    color: TEXT,
+    color: C.text,
     fontSize: 30,
     fontWeight: "800",
+    letterSpacing: -0.9,
     flexShrink: 1,
-    letterSpacing: -0.8
   },
-  settings: {
-    width: 44,
-    height: 44,
-    borderRadius: 15,
+
+  // Header card: avatar in the accent ring, who you are and a few numbers.
+  hero: {
+    padding: 18,
+    borderRadius: 28,
+    overflow: "hidden",
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF"
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
   },
-  identity: {
-    alignItems: "center",
-    marginTop: 4,
-    backgroundColor: Design.color.navy,
-    borderRadius: 26,
-    padding: 28,
-    boxShadow: Design.shadow.card
+  heroGlow: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundImage: `radial-gradient(circle at 100% 0%, rgba(255, 107, 44, ${t.dark ? 0.3 : 0.18}) 0%, rgba(255, 107, 44, 0) 62%)`,
+  },
+  identity: { flexDirection: "row", alignItems: "center", gap: 14 },
+  ring: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    padding: 3,
+    borderWidth: 2,
+    borderColor: C.lime,
+    boxShadow: t.shadow.button,
   },
   avatar: {
-    width: 92,
-    height: 92,
-    borderRadius: 56,
+    flex: 1,
+    borderRadius: 34,
     overflow: "hidden",
-    backgroundColor: "#254A83",
+    backgroundColor: C.field,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 3,
-    borderColor: "#416391"
   },
-  avatarImage: { width: "100%" as const, height: "100%" as const },
-  avatarText: {
-    color: "#FFFFFF",
-    fontSize: 32,
-    fontWeight: "800",
-    flexShrink: 1
-  },
-  name: {
-    color: "#FFFFFF",
-    fontSize: 24,
-    fontWeight: "800",
-    marginTop: 14,
-    flexShrink: 1,
-    textAlign: "center"
-  },
-  email: {
-    color: "#BDCEEA",
-    fontSize: 13,
-    marginTop: 3,
-    flexShrink: 1,
-    textAlign: "center"
-  },
-  member: {
-    color: "#91ABD1",
-    fontSize: 12,
-    marginTop: 6,
-    flexShrink: 1
-  },
-  edit: {
-    marginTop: 18,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: "#416391",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-    backgroundColor: "#203D6C"
-  },
-  editText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "700",
-    flexShrink: 1
-  },
+  avatarImage: { width: "100%", height: "100%" },
+  avatarText: { color: C.text, fontSize: 24, fontWeight: "800", letterSpacing: -0.5 },
+  name: { color: C.text, fontSize: 22, lineHeight: 27, fontWeight: "800", letterSpacing: -0.6 },
+  email: { color: C.muted, fontSize: 13, marginTop: 2 },
+  cityRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
+  city: { flexShrink: 1, color: C.text, fontSize: 13, fontWeight: "600" },
+
   stats: {
-    marginTop: 18,
     flexDirection: "row",
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: LINE,
-    paddingVertical: 20,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderRadius: 22,
-    boxShadow: Design.shadow.card
+    alignItems: "center",
+    marginTop: 18,
+    paddingVertical: 14,
+    borderRadius: 18,
+    backgroundColor: C.field,
   },
-  stat: { flex: 1, alignItems: "center" },
+  stat: { flex: 1, alignItems: "center", paddingHorizontal: 6 },
+  statDivider: { width: 1, alignSelf: "stretch", marginVertical: 2, backgroundColor: C.border },
   statValue: {
-    color: Design.color.primary,
+    color: C.text,
     fontSize: 17,
     fontWeight: "800",
-    maxWidth: "90%",
-    flexShrink: 1
+    letterSpacing: -0.4,
+    fontVariant: ["tabular-nums"],
   },
-  statLabel: { color: MUTED, fontSize: 12, marginTop: 2, flexShrink: 1 },
-  section: {
-    color: TEXT,
-    fontSize: 20,
-    fontWeight: "800",
-    marginTop: 28,
-    marginBottom: 12,
-    flexShrink: 1,
-    letterSpacing: -0.3
-  },
-  menu: {
+  statLabel: { color: C.muted, fontSize: 12, marginTop: 2 },
+
+  edit: {
+    marginTop: 12,
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    borderRadius: Design.radius.pill,
     borderWidth: 1,
-    borderColor: LINE,
+    borderColor: C.border,
+    backgroundColor: C.surface,
+  },
+  editText: { color: C.text, fontSize: 14, fontWeight: "700" },
+
+  // Settings-style groups.
+  groupLabel: {
+    color: C.muted,
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    marginTop: 26,
+    marginBottom: 10,
+    marginLeft: 4,
+  },
+  group: {
     borderRadius: Design.radius.card,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.surface,
+    boxShadow: t.shadow.card,
     overflow: "hidden",
-    backgroundColor: "#FFFFFF",
-    boxShadow: Design.shadow.card
   },
   row: {
     minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  border: { borderBottomWidth: 1, borderBottomColor: LINE },
-  rowIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    backgroundColor: Design.color.primarySoft,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  rowTitle: {
-    flex: 1,
-    color: TEXT,
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  chevron: { color: "#98A2B3", fontSize: 18, flexShrink: 1 },
-  driverCard: {
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
-    padding: 16,
-  },
-  driverTop: {
-    flexDirection: "row",
-    alignItems: "center",
     gap: 12,
-    flexWrap: "wrap",
-  },
-  driverIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: Design.color.primarySoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  driverTitle: { color: TEXT, fontSize: 16, fontWeight: "600", flexShrink: 1 },
-  driverNote: {
-    color: MUTED,
-    fontSize: 13,
-    lineHeight: 20,
-    marginTop: 2,
-    flexShrink: 1,
-  },
-  driverStatus: {
-    borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    alignSelf: "flex-start",
-  },
-  driverStatusText: { fontSize: 12, fontWeight: "600", flexShrink: 1 },
-  driverButton: {
-    minHeight: 52,
-    borderRadius: 8,
-    backgroundColor: GREEN,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 9,
-    paddingVertical: 10,
-  },
-  driverButtonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  signOut: {
-    minHeight: 52,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Design.color.border,
-    backgroundColor: Design.color.background,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 28,
-    paddingVertical: 10,
-  },
-  signOutText: {
-    color: "#B42318",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  emptyTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  emptyText: {
-    color: MUTED,
-    fontSize: 14,
-    textAlign: "center",
-    marginTop: 4,
-    flexShrink: 1,
-  },
-  primary: {
-    marginTop: 14,
-    minHeight: 52,
     paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: GREEN,
+    paddingVertical: 12,
+    backgroundColor: C.surface,
+  },
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.limeSoft,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 10,
   },
-  primaryText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  }
-});
+  rowTitle: { color: C.text, fontSize: 15, fontWeight: "600" },
+  rowSubtitle: { color: C.muted, fontSize: 13, marginTop: 2 },
+  divider: { height: 1, marginLeft: 64, backgroundColor: C.divider },
+
+  // Driver invitation / switch.
+  driverCard: {
+    padding: 18,
+    borderRadius: Design.radius.card,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.surface,
+    boxShadow: t.shadow.card,
+  },
+  driverGlow: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundImage: `radial-gradient(circle at 100% 0%, rgba(255, 107, 44, ${t.dark ? 0.32 : 0.2}) 0%, rgba(255, 107, 44, 0) 60%)`,
+  },
+  driverTop: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  driverIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: C.lime,
+    alignItems: "center",
+    justifyContent: "center",
+    boxShadow: t.shadow.button,
+  },
+  driverTitle: { color: C.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.4 },
+  driverNote: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 3 },
+  driverButton: { marginTop: 16 },
+
+  signOut: { marginTop: 28 },
+
+  // Loading placeholders.
+  skeletonTitle: { width: 130, height: 32, borderRadius: 10 },
+  skeletonHero: { height: 250, borderRadius: 28 },
+  skeletonLabel: { width: 90, height: 12, borderRadius: 6, marginTop: 30, marginBottom: 12 },
+  skeletonGroup: { height: 200, borderRadius: Design.radius.card },
+}));
 
 export default function ProfileScreen() {
   const { mode } = useTravelMode();
   return mode === "driver" ? (
-    <DriverProfile embedded />
+    <LightOnly>
+      <DriverProfile embedded />
+    </LightOnly>
   ) : (
     <PassengerProfileScreen />
   );

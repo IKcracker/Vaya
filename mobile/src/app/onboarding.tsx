@@ -1,37 +1,39 @@
 import { useRouter } from "expo-router";
 import { completeOnboarding } from "@/lib/onboarding-storage";
 import { useState } from "react";
-import { SymbolView } from "expo-symbols";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Design } from "@/constants/design";
 import { BrandMark } from "@/components/brand-mark";
 import { JourneyHero } from "@/components/journey-hero";
-import { AppIcon } from "@/components/app-icon";
+import { AppIcon, type AppIconName } from "@/components/app-icon";
+import { Button } from "@/components/ui/kit";
+import { enter } from "@/components/ui/motion";
+import { themedStyles, useColors } from "@/hooks/use-design";
 
-const benefits = [
+const benefits: { title: string; copy: string; icon: AppIconName }[] = [
   {
     title: "Find your next ride",
     copy: "Search routes, compare fares and choose a trip that works for you.",
-    ios: "magnifyingglass",
-    material: "search",
+    icon: "search",
   },
   {
     title: "Keep every trip together",
     copy: "Manage your bookings, payments and conversations in one place.",
-    ios: "ticket",
-    material: "confirmation_number",
+    icon: "ticket",
   },
   {
     title: "Make room for someone",
     copy: "Apply to drive and offer seats on journeys you already make.",
-    ios: "car",
-    material: "directions_car",
+    icon: "car",
   },
-] as const;
+];
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const styles = useStyles();
+  const C = useColors();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function finishOnboarding(destination: "/auth" | "/") {
@@ -54,24 +56,18 @@ export default function OnboardingScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.top}><BrandMark /><Text style={styles.topLabel}>GO TOGETHER</Text></View>
-        <JourneyHero title={"Good company.\nGreat journeys."} subtitle="Discover a better way to travel across South Africa." eyebrow="WELCOME TO VAYA" />
-        <View style={styles.intro}>
+        <Animated.View entering={enter(0)}>
+          <JourneyHero title={"Good company.\nGreat journeys."} subtitle="Discover a better way to travel across South Africa." eyebrow="WELCOME TO VAYA" />
+        </Animated.View>
+        <Animated.View entering={enter(1)} style={styles.intro}>
           <Text style={styles.title}>More than a seat.</Text>
           <Text style={styles.copy}>A simpler way to get there, together.</Text>
-        </View>
-        <View style={styles.benefits}>
-          {benefits.map((item) => (
-            <View key={item.title} style={styles.benefit}>
+        </Animated.View>
+        <Animated.View entering={enter(2)} style={styles.benefits}>
+          {benefits.map((item, index) => (
+            <View key={item.title} style={[styles.benefit, index > 0 && styles.benefitDivider]}>
               <View style={styles.icon}>
-                <SymbolView
-                  name={{
-                    ios: item.ios,
-                    android: item.material,
-                    web: item.material,
-                  }}
-                  tintColor={Design.color.primary}
-                  size={22}
-                />
+                <AppIcon name={item.icon} size={20} color={C.primary} />
               </View>
               <View style={styles.benefitCopy}>
                 <Text style={styles.benefitTitle}>{item.title}</Text>
@@ -79,99 +75,97 @@ export default function OnboardingScreen() {
               </View>
             </View>
           ))}
-        </View>
-        {error ? <Text style={styles.copy}>{error}</Text> : null}
-        <Pressable
-          disabled={busy}
-          accessibilityRole="button"
-          onPress={() => void finishOnboarding("/auth")}
-          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-        >
-          <Text style={styles.primaryText}>
-            {busy ? "Getting ready…" : "Let’s go"}
-          </Text>
-          <AppIcon name="arrow" color="#FFFFFF" size={21} />
-        </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void finishOnboarding("/")} style={styles.browse}>
-          <Text style={styles.browseText}>Browse rides first</Text>
-        </Pressable>
+        </Animated.View>
+        {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+        <Animated.View entering={enter(3)} style={styles.actions}>
+          <Button
+            label={busy ? "Getting ready…" : "Let’s go"}
+            arrow
+            loading={busy}
+            onPress={() => void finishOnboarding("/auth")}
+          />
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => void finishOnboarding("/")}
+            style={({ pressed }) => [styles.browse, pressed && styles.pressed]}
+          >
+            <Text style={styles.browseText}>Browse rides first</Text>
+          </Pressable>
+        </Animated.View>
         <Text style={styles.footer}>Your next journey, with Vaya.</Text>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Design.color.background },
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
   page: { ...Design.page, flexGrow: 1, paddingTop: 20, paddingBottom: 24 },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 22 },
-  topLabel: { fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: Design.color.muted },
-  brand: {
-    fontSize: 30,
-    fontWeight: "700",
-    letterSpacing: -1,
-    color: Design.color.text,
-  },
-  intro: { marginTop: 26, marginBottom: 18 },
-  eyebrow: {
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1.4,
-    color: Design.color.primary,
-    marginBottom: 14,
-  },
+  topLabel: { fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: C.muted },
+  intro: { marginTop: 26, marginBottom: 16 },
   title: {
-    fontSize: 25,
+    fontSize: 26,
     lineHeight: 32,
     fontWeight: "800",
-    letterSpacing: -0.7,
-    color: Design.color.text,
+    letterSpacing: -0.8,
+    color: C.text,
   },
   copy: {
-    fontSize: 13,
-    lineHeight: 21,
-    color: Design.color.muted,
-    marginTop: 7,
+    fontSize: 15,
+    lineHeight: 22,
+    color: C.muted,
+    marginTop: 6,
   },
-  benefits: { gap: 20, marginBottom: 24, padding: 20, borderRadius: 24, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: Design.color.border, boxShadow: Design.shadow.card },
-  benefit: { flexDirection: "row", gap: 13, alignItems: "flex-start" },
+  benefits: {
+    marginBottom: 24,
+    paddingHorizontal: 18,
+    paddingVertical: 4,
+    borderRadius: 24,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  benefit: { flexDirection: "row", gap: 14, alignItems: "flex-start", paddingVertical: 16 },
+  benefitDivider: { borderTopWidth: 1, borderTopColor: C.divider },
   icon: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: 12,
-    backgroundColor: Design.color.primarySoft,
+    backgroundColor: C.limeSoft,
     alignItems: "center",
     justifyContent: "center",
   },
   benefitCopy: { flex: 1 },
-  benefitTitle: { fontSize: 14, fontWeight: "700", color: Design.color.text },
+  benefitTitle: { fontSize: 15, fontWeight: "700", color: C.text, letterSpacing: -0.2 },
   benefitText: {
-    fontSize: 12,
-    lineHeight: 18,
-    color: Design.color.muted,
-    marginTop: 5,
+    fontSize: 13,
+    lineHeight: 19,
+    color: C.muted,
+    marginTop: 3,
   },
-  primary: {
-    minHeight: 56,
-    paddingHorizontal: 18,
+  error: {
+    color: C.danger,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "600",
+    marginBottom: 12,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: 17,
-    backgroundColor: Design.color.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: "auto",
-    boxShadow: Design.shadow.button,
+    borderRadius: 16,
+    backgroundColor: C.dangerSoft,
+    overflow: "hidden",
   },
-  primaryText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  arrow: { fontSize: 22, color: "#FFFFFF" },
-  browse: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 6 },
-  browseText: { fontSize: 13, color: Design.color.primary, fontWeight: "600" },
+  actions: { marginTop: "auto" },
+  browse: { minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: 8 },
+  browseText: { fontSize: 14, color: C.primary, fontWeight: "700" },
   pressed: { opacity: 0.7 },
   footer: {
     textAlign: "center",
     fontSize: 12,
-    color: Design.color.muted,
-    marginTop: 16,
+    color: C.muted,
+    marginTop: 12,
   },
-});
+}));
