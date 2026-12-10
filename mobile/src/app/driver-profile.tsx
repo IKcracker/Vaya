@@ -368,9 +368,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     transform: [],
   },
-  avatarImage: { width: "100%", height: "100%" },
+  avatarImage: { width: "100%" as const, height: "100%" as const },
   avatarText: {
-    color: "#1765F3",
+    color: "#4D6B00",
     fontSize: 32,
     fontWeight: "600",
     flexShrink: 1,
@@ -459,7 +459,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   link: {
-    color: "#1765F3",
+    color: "#4D6B00",
     fontSize: 14,
     fontWeight: "600",
     marginRight: 0,
@@ -486,7 +486,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   secondaryText: {
-    color: "#1765F3",
+    color: "#4D6B00",
     fontSize: 15,
     fontWeight: "600",
     flexShrink: 1,

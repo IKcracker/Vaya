@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: Design.color.border },
   detail: { flex: 1, gap: 3 },
   name: { color: Design.color.text, fontSize: 15, fontWeight: "600" },
-  reference: { color: Design.color.muted, fontSize: 11 },
+  reference: { color: Design.color.muted, fontSize: 12 },
   button: { minHeight: 44, paddingHorizontal: 12, justifyContent: "center", borderRadius: 10, backgroundColor: Design.color.primarySoft },
   buttonText: { color: Design.color.primary, fontSize: 13, fontWeight: "600" },
 });

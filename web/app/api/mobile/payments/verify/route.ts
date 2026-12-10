@@ -1,28 +1,18 @@
 import { isDatabaseConfigured } from "@/lib/db";
-import {
-  failMobilePayment,
-  getMobilePayment,
-  settleMobilePayment,
-} from "@/lib/db/public";
+import { getMobilePayment } from "@/lib/db/public";
 import {
   getMobileSessionCookie,
   getPassengerSession,
 } from "@/lib/passenger-auth";
-import {
-  isPaystackConfigured,
-  verifyPaystackTransaction,
-} from "@/lib/payments/paystack";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const pendingStatuses = new Set([
-  "ongoing",
-  "pending",
-  "processing",
-  "queued",
-]);
-
+/**
+ * Report a checkout attempt's status. PayFast confirms payments to Vaya by ITN
+ * (see /api/payments/payfast/notify), so this reads the recorded result
+ * rather than asking PayFast.
+ */
 export async function GET(request: Request) {
   const auth = await getPassengerSession(getMobileSessionCookie(request));
 
@@ -41,10 +31,6 @@ export async function GET(request: Request) {
     return Response.json({ error: "Database is not configured" }, { status: 503 });
   }
 
-  if (!isPaystackConfigured()) {
-    return Response.json({ error: "Paystack is not configured" }, { status: 503 });
-  }
-
   const reference = new URL(request.url).searchParams.get("reference")?.trim() ?? "";
 
   if (!reference) {
@@ -57,59 +43,15 @@ export async function GET(request: Request) {
     return Response.json({ error: "Payment not found" }, { status: 404 });
   }
 
-  if (payment.status === "Settled") {
-    return Response.json({
+  return Response.json(
+    {
       payment: {
         reference,
-        status: "Settled",
+        status: payment.status,
         bookingId: payment.bookingPublicId,
+        bookingPaid: payment.paymentStatus === "Paid",
       },
-    });
-  }
-
-  try {
-    const result = await verifyPaystackTransaction(reference);
-    const data = result.data;
-
-    if (
-      data.reference !== reference ||
-      data.amount !== payment.amountCents ||
-      data.currency !== "ZAR"
-    ) {
-      return Response.json(
-        { error: "Payment verification mismatch" },
-        { status: 409 }
-      );
-    }
-
-    if (data.status === "success") {
-      await settleMobilePayment(reference);
-
-      return Response.json({
-        payment: {
-          reference,
-          status: "Settled",
-          bookingId: payment.bookingPublicId,
-        },
-      });
-    }
-
-    if (!pendingStatuses.has(data.status)) {
-      await failMobilePayment(reference);
-    }
-
-    return Response.json({
-      payment: {
-        reference,
-        status: data.status,
-        bookingId: payment.bookingPublicId,
-      },
-    });
-  } catch (error) {
-    console.error("Paystack verification failed", error);
-    return Response.json(
-      { error: "Unable to verify payment" },
-      { status: 502 }
-    );
-  }
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

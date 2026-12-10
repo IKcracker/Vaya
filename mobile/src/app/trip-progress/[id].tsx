@@ -1,17 +1,15 @@
-import { TripMapLayout } from "@/components/trip-map-layout";
-import { SymbolView } from "expo-symbols";
+import { TripMapLayout, TripMapLayoutSkeleton } from "@/components/trip-map-layout";
+import { AppIcon } from "@/components/app-icon";
+import { Badge, Button, RouteDot, RouteLine } from "@/components/ui/kit";
+import { PressableScale, PulseRing, enter } from "@/components/ui/motion";
 import { Design } from "@/constants/design";
+import { themedStyles, useColors } from "@/hooks/use-design";
 import { Image } from "expo-image";
+import type { ReactNode } from "react";
 import { useState, useCallback } from "react";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Linking, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -20,13 +18,6 @@ import {
 } from "@/lib/auth";
 import { API_URL, getRoutePreview, RoutePreview } from "@/lib/api";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
-
-const GREEN = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
 
 function formatDeparture(value: string) {
   return new Intl.DateTimeFormat("en-ZA", {
@@ -68,6 +59,8 @@ function liveLocationText(trip: PassengerTripExperience) {
 }
 
 export default function TripProgressScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const { session } = usePassengerAuth();
@@ -131,33 +124,35 @@ export default function TripProgressScreen() {
     }, [session, tripId]),
   );
 
-  if (loading)
-    return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <ActivityIndicator color={GREEN} />
-        </View>
-      </SafeAreaView>
-    );
+  if (loading) return <TripMapLayoutSkeleton label="Loading trip" />;
 
   if (!trip || error)
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={styles.state}>
-          <Text style={styles.stateTitle}>Trip unavailable</Text>
-          <Text style={styles.stateText}>
-            {error ?? "This trip could not be loaded."}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.replace("/trips")}
-            style={styles.secondary}
-          >
-            <Text style={styles.secondaryText}>Back to trips</Text>
-          </Pressable>
+        <View style={styles.center}>
+          <Animated.View entering={enter(0)} style={styles.stateCard}>
+            <View style={styles.stateIcon}>
+              <AppIcon name="car" size={22} color={C.primary} />
+            </View>
+            <Text style={styles.stateTitle}>Trip unavailable</Text>
+            <Text style={styles.stateText}>
+              {error ?? "This trip could not be loaded."}
+            </Text>
+            <Button
+              label="Back to trips"
+              variant="outline"
+              onPress={() => router.replace("/trips")}
+              style={styles.stateButton}
+            />
+          </Animated.View>
         </View>
       </SafeAreaView>
     );
+
+  const fresh = Boolean(trip.liveLocation?.isFresh);
+  const completed = trip.tripStatus === "Completed";
+  // Every branch below renders an element or null, never bare text: the sheet
+  // and footer of TripMapLayout are plain Views.
   return (
     <TripMapLayout
       route={route}
@@ -169,377 +164,425 @@ export default function TripProgressScreen() {
       status={trip.tripStatus}
       liveLocation={trip.liveLocation}
       footer={
-        <>
-          {" "}
-          {trip.tripStatus === "Completed" ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                router.replace({
-                  pathname: "/trip-completed/[id]",
-                  params: { id: trip.tripId },
-                })
-              }
-              style={styles.complete}
-            >
-              <Text style={styles.completeText}>
-                {trip.review ? "View Review" : "Review This Trip"}
-              </Text>
-            </Pressable>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                router.push({
-                  pathname: "/trip/[id]",
-                  params: { id: trip.tripId, passengers: String(trip.seats) },
-                })
-              }
-              style={styles.secondary}
-            >
-              <Text style={styles.secondaryText}>View Trip Details</Text>
-            </Pressable>
-          )}
-        </>
+        completed ? (
+          <Button
+            label={trip.review ? "View Review" : "Review This Trip"}
+            arrow
+            onPress={() =>
+              router.replace({
+                pathname: "/trip-completed/[id]",
+                params: { id: trip.tripId },
+              })
+            }
+          />
+        ) : (
+          <Button
+            label="View Trip Details"
+            variant="outline"
+            onPress={() =>
+              router.push({
+                pathname: "/trip/[id]",
+                params: { id: trip.tripId, passengers: String(trip.seats) },
+              })
+            }
+          />
+        )
       }
     >
-      {" "}
-      <View
-        style={[
-          styles.liveStrip,
-          trip.liveLocation?.isFresh && styles.liveStripActive,
-        ]}
-      >
-        <View
-          style={[
-            styles.liveDot,
-            trip.liveLocation?.isFresh && styles.liveDotActive,
-          ]}
-        />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.liveStripTitle}>
-            {trip.liveLocation?.isFresh
-              ? "Driver location is live"
-              : "Driver location"}
-          </Text>
-          <Text style={styles.liveStripText}>{liveLocationText(trip)}</Text>
-        </View>
-      </View>
-      <View style={styles.driverCard}>
-        <View style={styles.avatar}>
-          {trip.driver.profileImageUrl ? (
-            <Image
-              source={{ uri: `${API_URL}${trip.driver.profileImageUrl}` }}
-              style={styles.avatarImage}
-              contentFit="cover"
+      <View style={styles.sheetContent}>
+        {/* Live location */}
+        <Animated.View
+          entering={enter(0)}
+          style={[styles.liveStrip, fresh && styles.liveStripActive]}
+        >
+          <View style={[styles.liveIndicator, fresh && styles.liveIndicatorActive]}>
+            {fresh ? (
+              <PulseRing size={10} color={C.lime}>
+                <View style={[styles.liveDot, styles.liveDotActive]} />
+              </PulseRing>
+            ) : (
+              <View style={styles.liveDot} />
+            )}
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.liveTitle}>
+              {fresh ? "Driver location is live" : "Driver location"}
+            </Text>
+            <Text style={styles.liveText}>{liveLocationText(trip)}</Text>
+          </View>
+        </Animated.View>
+
+        {/* Driver */}
+        <Animated.View entering={enter(1)} style={styles.card}>
+          <View style={styles.driverRow}>
+            <View style={styles.avatar}>
+              {trip.driver.profileImageUrl ? (
+                <Image
+                  source={{ uri: `${API_URL}${trip.driver.profileImageUrl}` }}
+                  style={styles.avatarImage}
+                  contentFit="cover"
+                />
+              ) : (
+                <Text style={styles.avatarText}>{initials(trip.driver.name)}</Text>
+              )}
+            </View>
+            <View style={styles.flex}>
+              <View style={styles.nameRow}>
+                <Text style={styles.driverName} numberOfLines={1}>
+                  {trip.driver.name}
+                </Text>
+                {trip.driver.verified ? (
+                  <AppIcon name="verified" size={16} color={C.primary} />
+                ) : null}
+              </View>
+              {trip.driver.phone ? (
+                <Text style={styles.driverMeta} numberOfLines={1}>
+                  {trip.driver.phone}
+                </Text>
+              ) : null}
+            </View>
+            <RoundAction
+              label="Message driver"
+              disabled={!trip.driver.email}
+              onPress={() =>
+                trip.driver.email &&
+                router.push({
+                  pathname: "/conversation/[email]",
+                  params: { email: trip.driver.email },
+                })
+              }
+            >
+              <AppIcon name="chat" size={20} color={C.text} />
+            </RoundAction>
+            {trip.driver.phone ? (
+              <RoundAction
+                label="Call driver"
+                tone="lime"
+                onPress={() => {
+                  void Linking.openURL(`tel:${trip.driver.phone}`).catch(() =>
+                    setError(
+                      "Unable to open the phone app. Please message your driver.",
+                    ),
+                  );
+                }}
+              >
+                <AppIcon name="phone" size={19} color={C.onLime} />
+              </RoundAction>
+            ) : null}
+          </View>
+          <View style={styles.driverBadge}>
+            <Badge
+              label={
+                trip.driver.verified
+                  ? "✓ Verified driver"
+                  : "Driver verification pending"
+              }
+              tone={trip.driver.verified ? "success" : "neutral"}
             />
-          ) : (
-            <Text style={styles.avatarText}>{initials(trip.driver.name)}</Text>
-          )}
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.driverName}>{trip.driver.name}</Text>
-          <Text style={styles.rating}>
-            {trip.driver.verified
-              ? "✓ Verified driver"
-              : "Driver verification pending"}
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Message driver"
-          onPress={() =>
-            trip.driver.email &&
-            router.push({
-              pathname: "/conversation/[email]",
-              params: { email: trip.driver.email },
-            })
-          }
-          disabled={!trip.driver.email}
-          style={[styles.call, !trip.driver.email && styles.callDisabled]}
-        >
-          <SymbolView
-            name={{
-              ios: "bubble.left",
-              android: "chat_bubble_outline",
-              web: "chat_bubble_outline",
-            }}
-            tintColor={GREEN}
-            size={20}
-          />
-        </Pressable>
-      </View>
-      {trip.driver.phone ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Call driver"
-          style={styles.secondary}
-          onPress={() => {
-            void Linking.openURL(`tel:${trip.driver.phone}`).catch(() =>
-              setError(
-                "Unable to open the phone app. Please message your driver.",
-              ),
-            );
-          }}
-        >
-          <Text style={styles.secondaryText}>
-            Call driver · {trip.driver.phone}
-          </Text>
-        </Pressable>
-      ) : null}
-      <View style={styles.timeline}>
-        <View style={styles.timelineRow}>
-          <View style={styles.timelineDot} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.city}>{trip.from}</Text>
-            <Text style={styles.time}>{formatDeparture(trip.departureAt)}</Text>
           </View>
-        </View>
-        <View style={styles.timelineLine} />
-        <View style={styles.timelineRow}>
-          <View style={[styles.timelineDot, styles.timelineDotEnd]} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.city}>{trip.to}</Text>
-            <Text style={styles.time}>Destination</Text>
+        </Animated.View>
+
+        {/* Route */}
+        <Animated.View entering={enter(2)} style={styles.card}>
+          <View style={styles.stop}>
+            <View style={styles.marker}>
+              <RouteDot kind="origin" />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.stopLabel}>Pickup</Text>
+              <Text style={styles.city}>{trip.from}</Text>
+              <Text style={styles.stopMeta}>{formatDeparture(trip.departureAt)}</Text>
+            </View>
           </View>
-        </View>
-      </View>
-      <View style={styles.vehicle}>
-        <SymbolView
-          name={{
-            ios: "car",
-            android: "directions_car",
-            web: "directions_car",
-          }}
-          tintColor={GREEN}
-          size={28}
-        />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.vehicleText}>{trip.vehicle.label}</Text>
-          <Text style={styles.vehicleMeta}>
-            {trip.vehicle.registration ||
-              trip.vehicle.color ||
-              "Verified trip vehicle"}
+          <View style={styles.marker}>
+            <RouteLine height={22} />
+          </View>
+          <View style={styles.stop}>
+            <View style={styles.marker}>
+              <RouteDot kind="destination" />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.stopLabel}>Destination</Text>
+              <Text style={styles.city}>{trip.to}</Text>
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* Vehicle */}
+        <Animated.View entering={enter(3)} style={[styles.card, styles.vehicle]}>
+          <View style={styles.vehicleIcon}>
+            <AppIcon name="car" size={20} color={C.text} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.vehicleText}>{trip.vehicle.label}</Text>
+            {trip.vehicle.registration ? null : (
+              <Text style={styles.vehicleMeta}>
+                {trip.vehicle.color || "Verified trip vehicle"}
+              </Text>
+            )}
+          </View>
+          {trip.vehicle.registration ? (
+            <View style={styles.plate}>
+              <Text style={styles.plateText}>{trip.vehicle.registration}</Text>
+            </View>
+          ) : null}
+        </Animated.View>
+
+        {/* Current status */}
+        <Animated.View entering={enter(4)} style={styles.statusCard}>
+          <View style={styles.statusHead}>
+            <View style={styles.flex}>
+              <Text style={styles.statusLabel}>CURRENT STATUS</Text>
+              <Text style={styles.statusValue}>{trip.tripStatus}</Text>
+            </View>
+            <View style={styles.statusIcon}>
+              <AppIcon name={completed ? "check" : "road"} size={20} color={C.onLime} />
+            </View>
+          </View>
+          <Text style={styles.statusText}>
+            {completed
+              ? "Your trip is complete and ready for review."
+              : "The driver controls trip progress. Updates will appear here automatically."}
           </Text>
-        </View>
-      </View>
-      <View style={styles.statusCard}>
-        <Text style={styles.statusLabel}>CURRENT STATUS</Text>
-        <Text style={styles.statusValue}>{trip.tripStatus}</Text>
-        <Text style={styles.statusText}>
-          {trip.tripStatus === "Completed"
-            ? "Your trip is complete and ready for review."
-            : "The driver controls trip progress. Updates will appear here automatically."}
-        </Text>
+        </Animated.View>
       </View>
     </TripMapLayout>
   );
 }
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
-  page: {
-    padding: 24,
-    paddingBottom: 40,
-    width: "100%",
-    maxWidth: 600,
-    alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 12,
-  },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  header: {
-    flexDirection: "row",
+
+/** Round 44pt action for the driver card; unlike the kit IconButton it can be disabled. */
+function RoundAction({
+  label,
+  tone = "field",
+  disabled = false,
+  onPress,
+  children,
+}: {
+  label: string;
+  tone?: "field" | "lime";
+  disabled?: boolean;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  const styles = useStyles();
+  return (
+    <PressableScale
+      scaleTo={0.92}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        styles.round,
+        tone === "lime" ? styles.roundLime : styles.roundField,
+        disabled && styles.roundDisabled,
+      ]}
+    >
+      {children}
+    </PressableScale>
+  );
+}
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1, minWidth: 0 },
+  center: {
+    flex: 1,
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    minHeight: 48,
+    justifyContent: "center",
+    paddingHorizontal: 20,
   },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
+
+  // Unavailable state
+  stateCard: {
+    width: "100%",
+    maxWidth: 440,
+    alignItems: "center",
+    padding: 24,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  stateIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: C.limeSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  backText: {
-    color: TEXT,
-    fontSize: 29,
-    lineHeight: 43,
-    marginTop: -3,
-    flexShrink: 1,
+  stateTitle: {
+    color: C.text,
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    marginTop: 14,
+    textAlign: "center",
   },
-  title: { color: TEXT, fontSize: 26, fontWeight: "600", flexShrink: 1 },
-  mapWrap: { marginTop: 12 },
-  liveStrip: {
-    marginTop: 8,
-    minHeight: 46,
-    borderRadius: 10,
+  stateText: {
+    color: C.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+    marginTop: 6,
+  },
+  stateButton: { alignSelf: "stretch", marginTop: 20 },
+
+  // Sheet content
+  sheetContent: { gap: 12, paddingTop: 6 },
+  card: {
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
-    backgroundColor: SURFACE,
-    paddingHorizontal: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  liveStripActive: { borderColor: "#B7EAD6", backgroundColor: "#ECFDF3" },
-  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#98A2B3" },
-  liveDotActive: { backgroundColor: GREEN },
-  liveStripTitle: {
-    color: TEXT,
-    fontSize: 18,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  liveStripText: { color: MUTED, fontSize: 14, marginTop: 2, flexShrink: 1 },
-  driverCard: {
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
+    borderColor: C.border,
     borderRadius: Design.radius.card,
     padding: 16,
+    boxShadow: t.shadow.card,
   },
+
+  // Live status strip
+  liveStrip: {
+    minHeight: 64,
+    borderRadius: 20,
+    backgroundColor: C.field,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  liveStripActive: { backgroundColor: C.limeSoft },
+  liveIndicator: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  liveIndicatorActive: { backgroundColor: C.ink, borderColor: C.ink },
+  liveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.placeholder },
+  liveDotActive: { backgroundColor: C.lime },
+  liveTitle: { color: C.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
+  liveText: { color: C.muted, fontSize: 13, marginTop: 2, flexShrink: 1 },
+
+  // Driver
+  driverRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   avatar: {
     width: 48,
     height: 48,
     borderRadius: 24,
     overflow: "hidden",
-    backgroundColor: Design.color.primarySoft,
+    backgroundColor: C.limeSoft,
+    borderWidth: 2,
+    borderColor: C.mark,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarImage: { width: "100%", height: "100%" },
-  avatarText: {
-    color: "#1765F3",
-    fontSize: 14,
-    fontWeight: "600",
+  avatarText: { color: C.primaryDark, fontSize: 15, fontWeight: "800" },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  driverName: {
     flexShrink: 1,
+    color: C.text,
+    fontSize: 16,
+    fontWeight: "800",
+    letterSpacing: -0.3,
   },
-  driverName: { color: TEXT, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-  rating: { color: MUTED, fontSize: 12, marginTop: 3, flexShrink: 1 },
-  call: {
+  driverMeta: { color: C.muted, fontSize: 13, marginTop: 2 },
+  driverBadge: { marginTop: 10, marginLeft: 60 },
+  round: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#ECFDF3",
     alignItems: "center",
     justifyContent: "center",
   },
-  callDisabled: { opacity: 0.45 },
-  callText: { color: "#027A48", fontSize: 14, flexShrink: 1 },
-  timeline: {
-    marginTop: 12,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 14,
-    padding: 14,
-  },
-  timelineRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: GREEN },
-  timelineDotEnd: { backgroundColor: "#0E7490" },
-  timelineLine: {
-    width: 2,
-    height: 36,
-    backgroundColor: "#B7EAD6",
-    marginLeft: 3.5,
-  },
-  city: { color: TEXT, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-  time: { color: MUTED, fontSize: 12, marginTop: 2, flexShrink: 1 },
-  vehicle: {
-    marginTop: 12,
-    minHeight: 52,
-    borderRadius: 12,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-  },
-  vehicleIcon: { fontSize: 18, flexShrink: 1 },
-  vehicleText: { color: TEXT, fontSize: 14, fontWeight: "600", flexShrink: 1 },
-  vehicleMeta: { color: MUTED, fontSize: 12, marginTop: 2, flexShrink: 1 },
-  statusCard: {
-    marginTop: 12,
-    borderRadius: Design.radius.card,
-    backgroundColor: Design.color.primarySoft,
-    padding: 16,
-  },
-  statusLabel: {
-    color: "#1765F3",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.7,
+  roundField: { backgroundColor: C.field },
+  roundLime: { backgroundColor: C.lime, boxShadow: t.shadow.button },
+  roundDisabled: { opacity: 0.45, boxShadow: [] },
+
+  // Route timeline
+  stop: { flexDirection: "row", alignItems: "center", gap: 14 },
+  marker: { width: 14, alignItems: "center" },
+  stopLabel: { color: C.muted, fontSize: 11.5, fontWeight: "700", letterSpacing: 0.2 },
+  city: {
+    color: C.text,
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.3,
     flexShrink: 1,
+  },
+  stopMeta: { color: C.muted, fontSize: 13, marginTop: 2, flexShrink: 1 },
+
+  // Vehicle
+  vehicle: { flexDirection: "row", alignItems: "center", gap: 12 },
+  vehicleIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: C.field,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  vehicleText: { color: C.text, fontSize: 15, fontWeight: "800", flexShrink: 1 },
+  vehicleMeta: { color: C.muted, fontSize: 13, marginTop: 2, flexShrink: 1 },
+  plate: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: C.field,
+    borderWidth: 1,
+    borderColor: C.border,
+    flexShrink: 1,
+  },
+  plateText: {
+    color: C.text,
+    fontSize: 13,
+    fontWeight: "800",
+    letterSpacing: 1,
+  },
+
+  // Current status: the one dark card in the sheet
+  statusCard: {
+    borderRadius: Design.radius.card,
+    backgroundColor: C.ink,
+    borderWidth: t.dark ? 1 : 0,
+    borderColor: C.border,
+    padding: 18,
+  },
+  statusHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+  statusLabel: {
+    color: C.onInkMuted,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1.2,
   },
   statusValue: {
-    color: TEXT,
-    fontSize: 12,
-    fontWeight: "600",
+    color: C.onInk,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: "800",
+    letterSpacing: -0.6,
     marginTop: 4,
     flexShrink: 1,
+  },
+  statusIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: C.lime,
+    alignItems: "center",
+    justifyContent: "center",
   },
   statusText: {
-    color: MUTED,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 3,
-    flexShrink: 1,
+    color: C.onInkMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 10,
   },
-  complete: {
-    marginTop: 18,
-    height: 52,
-    borderRadius: 11,
-    backgroundColor: GREEN,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  completeText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  secondary: {
-    marginTop: 18,
-    minHeight: 52,
-    borderRadius: 11,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  secondaryText: {
-    color: TEXT,
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  state: {
-    marginTop: 18,
-    minHeight: 180,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 22,
-  },
-  stateTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  stateText: {
-    color: MUTED,
-    fontSize: 14,
-    textAlign: "center",
-    marginTop: 4,
-    flexShrink: 1,
-  },
-});
+}));

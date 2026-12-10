@@ -116,7 +116,7 @@ export default function AddVehicleScreen() {
               onChangeText={setMake}
               style={styles.input}
               placeholder="Toyota"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
           <Field label="Model">
@@ -126,7 +126,7 @@ export default function AddVehicleScreen() {
               onChangeText={setModel}
               style={styles.input}
               placeholder="Prado"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
           <Field label="Year">
@@ -137,7 +137,7 @@ export default function AddVehicleScreen() {
               keyboardType="number-pad"
               style={styles.input}
               placeholder="2020"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
           <Field label="Registration Number">
@@ -148,7 +148,7 @@ export default function AddVehicleScreen() {
               autoCapitalize="characters"
               style={styles.input}
               placeholder="KCN 123A"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
           <Field label="Colour">
@@ -158,7 +158,7 @@ export default function AddVehicleScreen() {
               onChangeText={setColor}
               style={styles.input}
               placeholder="White"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
         </View>
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: LINE,
     borderRadius: 10,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#F8F9F5",
     paddingHorizontal: 11,
     color: TEXT,
     fontSize: 15,
@@ -310,13 +310,13 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   infoTitle: {
-    color: "#1765F3",
+    color: "#4D6B00",
     fontSize: 18,
     fontWeight: "600",
     flexShrink: 1,
   },
   infoText: {
-    color: "#1765F3",
+    color: "#4D6B00",
     fontSize: 14,
     lineHeight: 21,
     marginTop: 3,

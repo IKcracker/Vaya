@@ -1,165 +1,181 @@
 import { useTravelMode } from "@/providers/travel-mode-provider";
-import { SymbolView } from "expo-symbols";
-import { Design } from "@/constants/design";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
+import { AppIcon, type AppIconName } from "@/components/app-icon";
+import { ScreenHeader } from "@/components/ui/kit";
+import { PressableScale, enter } from "@/components/ui/motion";
+import { themedStyles, useColors } from "@/hooks/use-design";
+import { haptic } from "@/lib/haptics";
 
 export default function ChooseRoleScreen() {
   const router = useRouter();
   const { setMode } = useTravelMode();
+  const styles = useStyles();
+  const C = useColors();
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
-          style={styles.back}
-        >
-          <Text style={styles.backText}>‹</Text>
-        </Pressable>
-        <Text style={styles.title}>How will you travel?</Text>
-        <Text style={styles.subtitle}>Choose how you want to use Vaya</Text>
+        <ScreenHeader onBack={() => router.back()} />
+        <Animated.View entering={enter(0)}>
+          <Text style={styles.eyebrow}>WELCOME TO VAYA</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            How will you travel?
+          </Text>
+          <Text style={styles.subtitle}>Choose how you want to use Vaya</Text>
+        </Animated.View>
 
         <View style={styles.cards}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setMode("passenger");
-              router.replace("/");
-            }}
-            style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-          >
-            <View style={styles.iconWrap}>
-              <SymbolView
-                name={{ ios: "person", android: "person", web: "person" }}
-                tintColor={Design.color.primary}
-                size={24}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>Passenger</Text>
-              <Text style={styles.cardText}>Find and book rides</Text>
-            </View>
-            <Text style={styles.chevron}>›</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setMode("driver");
-              router.replace("/");
-            }}
-            style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-          >
-            <View style={styles.iconWrap}>
-              <SymbolView
-                name={{
-                  ios: "car",
-                  android: "directions_car",
-                  web: "directions_car",
-                }}
-                tintColor={Design.color.primary}
-                size={24}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>Driver</Text>
-              <Text style={styles.cardText}>Offer rides and earn</Text>
-            </View>
-            <Text style={styles.chevron}>›</Text>
-          </Pressable>
+          <Animated.View entering={enter(1)}>
+            <RoleCard
+              icon="seat"
+              title="Passenger"
+              text="Find and book rides"
+              onPress={() => {
+                haptic.select();
+                setMode("passenger");
+                router.replace("/");
+              }}
+            />
+          </Animated.View>
+          <Animated.View entering={enter(2)}>
+            <RoleCard
+              icon="car"
+              title="Driver"
+              text="Offer rides and earn"
+              onPress={() => {
+                haptic.select();
+                setMode("driver");
+                router.replace("/");
+              }}
+            />
+          </Animated.View>
         </View>
 
-        <View style={styles.note}>
+        <Animated.View entering={enter(3)} style={styles.note}>
+          <AppIcon name="info" size={18} color={C.muted} />
           <Text style={styles.noteText}>
             You can switch roles anytime from your profile.
           </Text>
-        </View>
+        </Animated.View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
+function RoleCard({
+  icon,
+  title,
+  text,
+  onPress,
+}: {
+  icon: AppIconName;
+  title: string;
+  text: string;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  const C = useColors();
+  return (
+    <PressableScale
+      scaleTo={0.98}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={styles.card}
+    >
+      <View style={styles.iconWrap}>
+        <AppIcon name={icon} size={24} color={C.primary} />
+      </View>
+      <View style={styles.cardCopy}>
+        <Text style={styles.cardTitle}>{title}</Text>
+        <Text style={styles.cardText}>{text}</Text>
+      </View>
+      <View style={styles.go}>
+        <AppIcon name="arrow" size={16} color={C.text} />
+      </View>
+    </PressableScale>
+  );
+}
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
   page: {
     flex: 0,
-    paddingHorizontal: 24,
-    paddingTop: 12,
+    paddingHorizontal: 20,
+    paddingTop: 8,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
     flexGrow: 1,
     paddingBottom: 24,
   },
-  back: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: {
-    color: TEXT,
-    fontSize: 26,
-    lineHeight: 38,
-    marginTop: -2,
-    flexShrink: 1,
+  eyebrow: {
+    color: C.primary,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    marginTop: 28,
   },
   title: {
-    color: TEXT,
-    fontSize: 26,
-    fontWeight: "600",
-    marginTop: 36,
+    color: C.text,
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: "800",
+    letterSpacing: -0.9,
+    marginTop: 8,
     flexShrink: 1,
   },
   subtitle: {
-    color: MUTED,
-    fontSize: 14,
-    marginTop: 4,
+    color: C.muted,
+    fontSize: 15,
+    marginTop: 6,
     flexShrink: 1,
-    lineHeight: 21,
+    lineHeight: 22,
   },
-  cards: { gap: 14, marginTop: 32 },
+  cards: { gap: 14, marginTop: 28 },
   card: {
-    minHeight: 112,
+    minHeight: 104,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
-    backgroundColor: SURFACE,
-    paddingHorizontal: 14,
+    borderColor: C.border,
+    borderRadius: 24,
+    backgroundColor: C.surface,
+    boxShadow: t.shadow.card,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
+    gap: 14,
   },
-  pressed: { opacity: 0.72 },
   iconWrap: {
     width: 52,
     height: 52,
-    borderRadius: 26,
-    backgroundColor: Design.color.primarySoft,
+    borderRadius: 16,
+    backgroundColor: C.limeSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  cardTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  cardText: { color: MUTED, fontSize: 14, marginTop: 4, flexShrink: 1 },
-  chevron: { color: "#98A2B3", fontSize: 24, flexShrink: 1 },
-  note: {
-    marginTop: 32,
-    marginBottom: 20,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: "#F8FAF9",
-    borderWidth: 1,
-    borderColor: LINE,
+  cardCopy: { flex: 1 },
+  cardTitle: { color: C.text, fontSize: 18, fontWeight: "800", letterSpacing: -0.3, flexShrink: 1 },
+  cardText: { color: C.muted, fontSize: 14, marginTop: 3, flexShrink: 1 },
+  go: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: C.field,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  noteText: { color: MUTED, fontSize: 14, textAlign: "center", flexShrink: 1 },
-});
+  note: {
+    marginTop: 28,
+    marginBottom: 20,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    backgroundColor: C.field,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  noteText: { flex: 1, color: C.muted, fontSize: 14, lineHeight: 20, flexShrink: 1 },
+}));

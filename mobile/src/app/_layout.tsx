@@ -1,6 +1,8 @@
 import { TravelModeProvider } from "@/providers/travel-mode-provider";
 import { RetryButton } from "@/components/retry-button";
-import { Design } from "@/constants/design";
+import { Themes } from "@/constants/design";
+import { themedStyles } from "@/hooks/use-design";
+import { AppearanceProvider, LightOnly, useColorScheme } from "@/providers/appearance-provider";
 import {
   DarkTheme,
   DefaultTheme,
@@ -14,13 +16,7 @@ import {
 import { readOnboardingCompleted } from "@/lib/onboarding-storage";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
-import {
-  useColorScheme,
-  View,
-  Text,
-  ActivityIndicator,
-  StyleSheet,
-} from "react-native";
+import { View, Text, ActivityIndicator } from "react-native";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import "@/lib/background-driver-location";
@@ -45,6 +41,8 @@ function StartupRoute() {
   const destination = pathname + (search.size ? `?${search.toString()}` : "");
   const { loading, session, restorationError, retryRestore } =
     usePassengerAuth();
+  const startupStyles = useStartupStyles();
+  const scheme = useColorScheme();
 
   const first = String(segments[0] ?? "");
   const requiresAuth = ![
@@ -86,21 +84,21 @@ function StartupRoute() {
     return (
       <View style={startupStyles.overlay}>
         {loading || (!restorationError && !session && requiresAuth) ? (
-          <ActivityIndicator color={Design.color.primary} />
+          <ActivityIndicator color={Themes[scheme].color.primary} />
         ) : (
           <>
             <Text style={startupStyles.title}>
               Unable to restore your account
             </Text>
             <Text style={startupStyles.copy}>{restorationError}</Text>
-            <RetryButton onPress={retryRestore} />
+            <RetryButton onPress={retryRestore} center />
           </>
         )}
       </View>
     );
   return null;
 }
-const startupStyles = StyleSheet.create({
+const useStartupStyles = themedStyles((C) => ({
   overlay: {
     position: "absolute",
     top: 0,
@@ -109,7 +107,7 @@ const startupStyles = StyleSheet.create({
     bottom: 0,
     zIndex: 10000,
     elevation: 100,
-    backgroundColor: Design.color.background,
+    backgroundColor: C.background,
     alignItems: "center",
     justifyContent: "center",
     padding: 28,
@@ -117,30 +115,49 @@ const startupStyles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: "600",
-    color: Design.color.text,
+    color: C.text,
     textAlign: "center",
   },
   copy: {
     fontSize: 14,
     lineHeight: 22,
-    color: Design.color.muted,
+    color: C.muted,
     textAlign: "center",
     marginTop: 12,
   },
-});
+}));
+
+/** Driver screens keep their light design whatever the appearance setting. */
+const LIGHT_ONLY = /^(driver-|add-vehicle|earnings)/;
+
+/** Navigation colours (screen backgrounds behind transitions) matched to the app's palette. */
+const navigationThemes = {
+  light: { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: Themes.light.color.background, card: Themes.light.color.surface, text: Themes.light.color.text, border: Themes.light.color.border, primary: Themes.light.color.primary } },
+  dark: { ...DarkTheme, colors: { ...DarkTheme.colors, background: Themes.dark.color.background, card: Themes.dark.color.surface, text: Themes.dark.color.text, border: Themes.dark.color.border, primary: Themes.dark.color.primary } },
+};
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-
   return (
-    <PassengerAuthProvider>
-      <TravelModeProvider>
-        <ThemeProvider
-          value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
-        >
+    <AppearanceProvider>
+      <PassengerAuthProvider>
+        <TravelModeProvider>
+          <ThemedRoot />
+        </TravelModeProvider>
+      </PassengerAuthProvider>
+    </AppearanceProvider>
+  );
+}
+
+function ThemedRoot() {
+  const colorScheme = useColorScheme();
+  return (
+        <ThemeProvider value={navigationThemes[colorScheme]}>
           <AnimatedSplashOverlay />
           <StartupRoute />
-          <Stack screenOptions={{ headerShown: false }}>
+          <Stack
+            screenOptions={{ headerShown: false }}
+            screenLayout={({ route, children }) => (LIGHT_ONLY.test(route.name) ? <LightOnly>{children}</LightOnly> : children)}
+          >
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="auth" />
@@ -173,7 +190,5 @@ export default function RootLayout() {
             <Stack.Screen name="settings" />
           </Stack>
         </ThemeProvider>
-      </TravelModeProvider>
-    </PassengerAuthProvider>
   );
 }

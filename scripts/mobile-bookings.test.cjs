@@ -196,6 +196,21 @@ test('late payment settlement preserves cancelled and completed booking statuses
   }
 });
 
+test('a second paid checkout attempt is settled but flagged for refund', async () => {
+  const first = database({ attempt: 'Pending' });
+  const result = await first.public.settleMobilePayment('PAY-1', { name: 'PayFast', transactionId: '777' });
+  assert.equal(result.duplicate, false);
+  assert.equal(first.state.activityLogs[0].eventType, 'payment_settled');
+  assert.equal(first.state.activityLogs[0].metadata.providerTransactionId, '777');
+
+  const second = database({ paymentStatus: 'Paid', bookingStatus: 'Confirmed', attempt: 'Pending' });
+  const duplicate = await second.public.settleMobilePayment('PAY-1');
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(second.state.payments[0].status, 'Settled');
+  assert.equal(second.state.bookings[0].status, 'Confirmed');
+  assert.equal(second.state.activityLogs[0].eventType, 'payment_duplicate');
+});
+
 test('booking cancellation and passenger-list routes enforce identity and preserve ownership errors', async () => {
   for (const kind of ['passenger', 'driver']) {
     let auth = { status: 'unauthenticated' }, calls = 0;
@@ -231,6 +246,21 @@ test('active journeys remain upcoming after departure and terminal bookings stay
   assert.equal(api.isUpcomingBooking({ ...trip, tripStatus: 'On schedule' }, Date.now()), true);
   assert.equal(api.isUpcomingBooking({ ...trip, bookingStatus: 'Cancelled' }, Date.now()), false);
   assert.equal(api.isUpcomingBooking({ ...trip, tripStatus: 'Completed' }, Date.now()), false);
+});
+
+test('unpaid bookings always surface as payment due before any trip status', () => {
+  const api = load('mobile/src/lib/trip-state.ts');
+  const trip = { bookingStatus: 'Awaiting payment', paymentStatus: 'Pending', tripStatus: 'Scheduled', amount: 'R900' };
+  const describe = value => { const { label, action, target } = api.describeBooking(value); return { label, action, target }; };
+  assert.deepEqual(describe(trip), { label: 'Payment due', action: 'Pay R900', target: 'payment' });
+  assert.deepEqual(describe({ ...trip, tripStatus: 'Boarding' }), { label: 'Payment due', action: 'Pay R900', target: 'payment' });
+  assert.equal(api.describeBooking({ ...trip, bookingStatus: 'Cancelled' }).label, 'Cancelled');
+  assert.equal(api.describeBooking({ ...trip, tripStatus: 'Completed' }).label, 'Closed unpaid');
+  const paid = { ...trip, bookingStatus: 'Confirmed', paymentStatus: 'Paid' };
+  assert.deepEqual(describe(paid), { label: 'Confirmed', action: 'Follow your trip', target: 'progress' });
+  assert.equal(api.describeBooking({ ...paid, tripStatus: 'On schedule' }).label, 'On schedule');
+  assert.equal(api.describeBooking({ ...paid, tripStatus: 'Boarding' }).label, 'Boarding now');
+  assert.equal(api.describeBooking({ ...paid, tripStatus: 'Completed' }).target, 'completed');
 });
 
 test('reservation-release UI matches the server’s boarding, checkout and payment restrictions', () => {

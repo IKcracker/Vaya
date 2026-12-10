@@ -1,17 +1,18 @@
-import { Pressable, StyleSheet, Text } from "react-native";
-import { Design } from "@/constants/design";
-export function RetryButton({ onPress }: { onPress: () => void }) {
+import { Pressable, Text } from "react-native";
+import { themedStyles } from "@/hooks/use-design";
+export function RetryButton({ onPress, center = false }: { onPress: () => void; center?: boolean }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.button, center && styles.center, pressed && styles.pressed]}
     >
       <Text style={styles.text}>Try again</Text>
     </Pressable>
   );
 }
-const styles = StyleSheet.create({
+const useStyles = themedStyles((C) => ({
   button: {
     alignSelf: "flex-start",
     minHeight: 44,
@@ -19,10 +20,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    backgroundColor: Design.color.background,
+    borderColor: C.border,
+    backgroundColor: C.surface,
     marginTop: 12,
   },
-  text: { color: Design.color.primary, fontSize: 14, fontWeight: "600" },
+  center: { alignSelf: "center" },
+  text: { color: C.primary, fontSize: 14, fontWeight: "600" },
   pressed: { opacity: 0.65 },
-});
+}));

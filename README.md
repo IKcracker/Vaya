@@ -40,7 +40,7 @@ The root development dependency on `expo-router` lets Expo's hoisted route-gener
 
 The long-distance marketplace is the primary launch scope. Local ride dispatch comes after the scheduled-trip flow is production-ready.
 
-> Security: the Admin CRM API routes require an authentication/authorization layer before public production exposure. Database persistence is implemented separately from admin identity and access control.
+> Security: Admin CRM pages and `/api/admin/**` routes are gated in `web/proxy.ts` by Neon Auth plus an administrator check (see [Admin authentication](#admin-authentication)). Confirm `NEON_AUTH_BASE_URL` and `ADMIN_EMAILS` are set in every deployed environment; without them the CRM refuses access rather than opening up.
 
 ## Neon backend
 
@@ -143,29 +143,38 @@ node --test scripts/mobile-auth.test.cjs
 
 ## Mobile payments
 
-Vaya mobile checkout uses Paystack from the Next.js backend. The Expo app never receives the Paystack secret key.
+Vaya checkout uses [PayFast](https://payfast.io) through the Next.js backend. Merchant credentials and the passphrase stay on the server; the Expo app never sees them, and passengers enter card or bank details only on PayFast's hosted page.
 
-Required backend environment variables:
+Required backend environment variables (see `web/.env.example`):
 
 ```env
-PAYSTACK_SECRET_KEY="sk_test_or_live_..."
-PAYSTACK_CALLBACK_URL="https://your-vaya-domain/payment/callback"
+PAYFAST_MERCHANT_ID="10000100"
+PAYFAST_MERCHANT_KEY="..."
+PAYFAST_PASSPHRASE="..."   # must match PayFast dashboard > Settings > Security
+PAYFAST_SANDBOX="true"     # remove for live payments
+PAYFAST_PUBLIC_URL=""      # optional; defaults to NEXT_PUBLIC_SITE_URL
 ```
 
-Paystack dashboard setup:
+PayFast setup:
 
-1. Use a South African Paystack account with ZAR enabled.
-2. Set the webhook URL to:
-   `https://your-vaya-domain/api/payments/paystack/webhook`
-3. Set `PAYSTACK_CALLBACK_URL` to the public HTTPS Vaya callback page.
-4. Use a test secret key while validating checkout, then switch the deployment environment to the live secret key only when ready for production.
+1. Create a sandbox account at https://sandbox.payfast.co.za and copy its merchant ID, merchant key and passphrase into the backend environment with `PAYFAST_SANDBOX=true`.
+2. Make sure the backend is reachable over public HTTPS. PayFast posts payment notifications (ITNs) to `/api/payments/payfast/notify`, so payments cannot confirm against `localhost`. Test against the deployed backend, or set `PAYFAST_PUBLIC_URL` to a tunnel URL.
+3. For production, use the live merchant credentials, set a passphrase in the live PayFast dashboard, and remove `PAYFAST_SANDBOX`.
 
 Payment lifecycle:
 
-- Vaya creates the booking first as `Awaiting payment`.
-- The backend initializes Paystack using the booking amount and passenger email.
-- The app opens Paystack's hosted checkout page.
-- Vaya verifies the transaction reference, amount, and ZAR currency server-side.
-- Paystack `charge.success` webhooks are signature-verified using HMAC SHA-512.
-- Only a verified successful transaction changes the Vaya payment to `Settled` and the booking to `Paid / Confirmed`.
-- Pending or failed checkout attempts can be retried without creating a second booking.
+- Vaya creates the booking first as `Awaiting payment`; the seats are held.
+- `POST /api/mobile/payments/initialize` records a `Pending` payment and returns a checkout link that expires after 30 minutes.
+- The app opens that link. `/payment/checkout` signs the PayFast fields (MD5 with the passphrase) and auto-submits them to PayFast's hosted checkout.
+- PayFast sends an ITN to `/api/payments/payfast/notify`. Vaya checks the signature, merchant ID and amount, then confirms the notification with PayFast's `/eng/query/validate` endpoint before recording anything.
+- `COMPLETE` marks the payment `Settled` and the booking `Paid / Confirmed`. `FAILED` or `CANCELLED` marks the attempt `Failed`. Settlement is idempotent, so repeated ITNs are safe.
+- If a second checkout attempt for an already-paid booking also settles, it is logged as a `payment_duplicate` activity so an administrator can refund it.
+- After checkout the app polls `/api/mobile/payments/verify`, which reports the ITN-confirmed status. Passengers can retry a failed or abandoned attempt without creating a second booking.
+
+Run the payment checks from the repository root:
+
+```bash
+node --test scripts/payfast.test.cjs
+```
+
+The signature tests include a fixed vector from PayFast's official PHP SDK.

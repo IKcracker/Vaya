@@ -239,7 +239,7 @@ export default function DriverApplicationScreen() {
               keyboardType="phone-pad"
               style={styles.input}
               placeholder="e.g. 071 234 5678"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
           <Field label="Operating area">
@@ -251,7 +251,7 @@ export default function DriverApplicationScreen() {
               autoCapitalize="words"
               style={styles.input}
               placeholder="Johannesburg"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
         </View>
@@ -267,7 +267,7 @@ export default function DriverApplicationScreen() {
               autoCapitalize="words"
               style={styles.input}
               placeholder="Toyota"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
           <Field label="Model">
@@ -279,7 +279,7 @@ export default function DriverApplicationScreen() {
               autoCapitalize="words"
               style={styles.input}
               placeholder="Corolla"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
           <Field label="Year">
@@ -292,7 +292,7 @@ export default function DriverApplicationScreen() {
               maxLength={4}
               style={styles.input}
               placeholder="2022"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
           <Field label="Registration number">
@@ -304,7 +304,7 @@ export default function DriverApplicationScreen() {
               autoCapitalize="characters"
               style={styles.input}
               placeholder="AB 12 CD GP"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
           <Field label="Vehicle colour">
@@ -316,7 +316,7 @@ export default function DriverApplicationScreen() {
               autoCapitalize="words"
               style={styles.input}
               placeholder="White"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor="#9AA29D"
             />
           </Field>
         </View>
@@ -539,7 +539,7 @@ const styles = StyleSheet.create({
     height: 150,
     borderRadius: 12,
     marginTop: 12,
-    backgroundColor: "#F2F4F7",
+    backgroundColor: "#F0F2EC",
   },
   consent: {
     flexDirection: "row",
@@ -627,7 +627,7 @@ const styles = StyleSheet.create({
   },
   intro: {
     marginTop: 22,
-    backgroundColor: "#102C60",
+    backgroundColor: "#16201B",
     borderRadius: 18,
     padding: 17,
   },
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   introText: {
-    color: "#A9B6CA",
+    color: "#9AA39D",
     fontSize: 14,
     lineHeight: 21,
     marginTop: 5,
@@ -662,7 +662,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: LINE,
     borderRadius: 11,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#F8F9F5",
     color: TEXT,
     paddingHorizontal: 12,
     fontSize: 15,
@@ -704,7 +704,7 @@ const styles = StyleSheet.create({
   },
   optional: {
     color: MUTED,
-    backgroundColor: "#F2F4F7",
+    backgroundColor: "#F0F2EC",
     fontSize: 14,
     fontWeight: "600",
     paddingHorizontal: 7,
@@ -724,7 +724,7 @@ const styles = StyleSheet.create({
     marginTop: 11,
     borderWidth: 1,
     borderColor: "#B7EAD6",
-    backgroundColor: "#F5F9FF",
+    backgroundColor: "#F4F5F1",
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
@@ -736,7 +736,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: "#F8F9F5",
     borderRadius: 10,
     padding: 10,
   },

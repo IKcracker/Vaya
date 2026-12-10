@@ -1,27 +1,23 @@
 import { RetryButton } from "@/components/retry-button";
 import { ScreenState } from "@/components/screen-state";
-import { Design } from "@/constants/design";
+import { AppIcon } from "@/components/app-icon";
+import { IconButton } from "@/components/ui/kit";
+import { Skeleton, enter } from "@/components/ui/motion";
+import { themedStyles, useColors } from "@/hooks/use-design";
 import { useState, useCallback } from "react";
 import {
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
   ActivityIndicator,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { useRouter, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { fetchMobileMessageThreads, MobileMessageThread } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
-
-const GREEN = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
 
 function initials(name: string) {
   return name
@@ -44,6 +40,8 @@ function relativeTime(value: string) {
 }
 
 export default function MessagesScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
   const { session, loading: authLoading } = usePassengerAuth();
@@ -82,11 +80,38 @@ export default function MessagesScreen() {
     ),
   );
 
-  if (authLoading || loading) {
+  const openHelp = () => router.push("/help-support");
+
+  if (authLoading) {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.center}>
-          <ActivityIndicator color={GREEN} />
+          <ActivityIndicator color={C.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.page}>
+          <Header onHelp={openHelp} />
+          <View style={styles.list} accessibilityLabel="Loading messages">
+            {[0, 1, 2, 3].map((slot) => (
+              <View key={slot}>
+                <View style={styles.row}>
+                  <Skeleton style={styles.skeletonAvatar} />
+                  <View style={styles.flex}>
+                    <Skeleton style={styles.skeletonName} />
+                    <Skeleton style={styles.skeletonRoute} />
+                    <Skeleton style={styles.skeletonPreview} />
+                  </View>
+                </View>
+                {slot < 3 ? <View style={styles.divider} /> : null}
+              </View>
+            ))}
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -98,104 +123,121 @@ export default function MessagesScreen() {
     </SafeAreaView>
   );
 
+  const unread = threads.filter((thread) => thread.unread).length;
+
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView
         contentContainerStyle={styles.page}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>Messages</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push("/help-support")}
-            style={styles.helpButton}
-          >
-            <Text style={styles.helpText}>?</Text>
-          </Pressable>
-        </View>
+        <Header unread={unread} onHelp={openHelp} />
 
         {error ? (
           <View style={styles.error}>
             <>
-              <Text style={styles.errorText}>{error}</Text>
+              <View style={styles.errorHead}>
+                <AppIcon name="alert" size={18} color={C.danger} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
               <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
             </>
           </View>
         ) : null}
 
         {threads.length ? (
-          <View style={styles.list}>
+          <Animated.View entering={enter(0)} style={styles.list}>
             {threads.map((thread, index) => (
-              <Pressable
-                accessibilityRole="button"
-                key={thread.id}
-                onPress={() =>
-                  router.push({
-                    pathname: "/conversation/[email]",
-                    params: { email: thread.participant.email },
-                  })
-                }
-                style={({ pressed }) => [
-                  styles.row,
-                  index < threads.length - 1 && styles.border,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>
-                    {initials(thread.participant.name)}
-                  </Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.nameRow}>
-                    <Text style={styles.name}>{thread.participant.name}</Text>
-                    <Text style={styles.time}>
-                      {relativeTime(thread.lastAt)}
+              <View key={thread.id}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() =>
+                    router.push({
+                      pathname: "/conversation/[email]",
+                      params: { email: thread.participant.email },
+                    })
+                  }
+                  style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+                >
+                  <View style={[styles.avatar, thread.unread && styles.avatarUnread]}>
+                    <Text style={[styles.avatarText, thread.unread && styles.avatarTextUnread]}>
+                      {initials(thread.participant.name)}
                     </Text>
                   </View>
-                  <Text style={styles.route}>{thread.route}</Text>
-                  <Text
-                    style={[
-                      styles.preview,
-                      thread.unread && styles.previewUnread,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {thread.lastMessage}
-                  </Text>
-                </View>
-                {thread.unread ? <View style={styles.unreadDot} /> : null}
-              </Pressable>
+                  <View style={styles.flex}>
+                    <View style={styles.nameRow}>
+                      <Text style={styles.name} numberOfLines={1}>
+                        {thread.participant.name}
+                      </Text>
+                      <Text style={[styles.time, thread.unread && styles.timeUnread]}>
+                        {relativeTime(thread.lastAt)}
+                      </Text>
+                    </View>
+                    {thread.route ? (
+                      <View style={styles.routeRow}>
+                        <AppIcon name="road" size={12} color={C.primary} />
+                        <Text style={styles.route} numberOfLines={1}>
+                          {thread.route}
+                        </Text>
+                      </View>
+                    ) : null}
+                    <View style={styles.previewRow}>
+                      <Text
+                        style={[
+                          styles.preview,
+                          thread.unread && styles.previewUnread,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {thread.lastMessage}
+                      </Text>
+                      {thread.unread ? <View style={styles.unreadDot} /> : null}
+                    </View>
+                  </View>
+                </Pressable>
+                {index < threads.length - 1 ? <View style={styles.divider} /> : null}
+              </View>
             ))}
-          </View>
+          </Animated.View>
         ) : (
-          <View style={styles.empty}>
+          <Animated.View entering={enter(0)} style={styles.empty}>
+            <View style={styles.emptyIcon}>
+              <AppIcon name="chat" size={28} color={C.primary} />
+            </View>
             <Text style={styles.emptyTitle}>No conversations yet</Text>
             <Text style={styles.emptyText}>
               After you book or drive a trip, the people connected to that trip
               will appear here.
             </Text>
-          </View>
+          </Animated.View>
         )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  primary: {
-    minHeight: 52,
-    backgroundColor: GREEN,
-    borderRadius: 10,
-    paddingHorizontal: 24,
-    justifyContent: "center",
-    marginTop: 20,
-  },
-  primaryText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
-  safe: { flex: 1, backgroundColor: BG },
+function Header({ unread = 0, onHelp }: { unread?: number; onHelp: () => void }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.header}>
+      <View style={styles.flex}>
+        <Text style={styles.title} accessibilityRole="header">
+          Messages
+        </Text>
+        <Text style={styles.subtitle}>
+          {unread ? `${unread} unread ${unread === 1 ? "conversation" : "conversations"}` : "Chats from your trips"}
+        </Text>
+      </View>
+      <IconButton icon="help" accessibilityLabel="Help & Support" onPress={onHelp} />
+    </View>
+  );
+}
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
   page: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 120,
     minHeight: "100%",
@@ -209,110 +251,112 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 28,
   },
-  pressed: { opacity: 0.72 },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 12,
     marginBottom: 20,
-    minHeight: 48,
+    minHeight: 52,
   },
   title: {
-    color: TEXT,
+    color: C.text,
     fontSize: 30,
     fontWeight: "800",
-    letterSpacing: -0.8,
-    flexShrink: 1
+    letterSpacing: -0.9,
   },
-  helpButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Design.color.primarySoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  helpText: {
-    color: "#1765F3",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
+  subtitle: { color: C.muted, fontSize: 13.5, marginTop: 2 },
   list: {
-    backgroundColor: SURFACE,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 23,
+    borderColor: C.border,
+    borderRadius: 24,
     overflow: "hidden",
-    boxShadow: Design.shadow.card
+    boxShadow: t.shadow.card,
   },
   row: {
-    minHeight: 96,
+    minHeight: 88,
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    padding: 16,
-    paddingVertical: 19
+    paddingHorizontal: 16,
+    paddingVertical: 16,
   },
-  border: { borderBottomWidth: 1, borderBottomColor: LINE },
+  rowPressed: { backgroundColor: C.field },
+  divider: { height: 1, marginLeft: 82, backgroundColor: C.divider },
   avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 17,
-    backgroundColor: Design.color.primarySoft,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: C.limeSoft,
     alignItems: "center",
-    justifyContent: "center"
+    justifyContent: "center",
   },
+  avatarUnread: { backgroundColor: C.lime, boxShadow: t.shadow.button },
   avatarText: {
-    color: "#1765F3",
+    color: C.primaryDark,
     fontSize: 16,
-    fontWeight: "600",
-    flexShrink: 1,
+    fontWeight: "800",
   },
+  avatarTextUnread: { color: C.onLime },
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
     gap: 8,
   },
-  name: { color: TEXT, fontSize: 16, fontWeight: "600", flexShrink: 1 },
-  time: { color: "#98A2B3", fontSize: 12, fontWeight: "700", flexShrink: 1 },
+  name: { flex: 1, color: C.text, fontSize: 16, fontWeight: "700", letterSpacing: -0.2 },
+  time: { color: C.placeholder, fontSize: 12, fontWeight: "600" },
+  timeUnread: { color: C.primary, fontWeight: "800" },
+  routeRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 3 },
   route: {
-    color: "#1765F3",
-    fontSize: 12,
-    fontWeight: "600",
-    marginTop: 3,
     flexShrink: 1,
+    color: C.primary,
+    fontSize: 12.5,
+    fontWeight: "600",
   },
-  preview: { color: MUTED, fontSize: 14, marginTop: 6, flexShrink: 1 },
-  previewUnread: { color: TEXT, fontWeight: "600" },
-  unreadDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: GREEN },
+  previewRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 5 },
+  preview: { flex: 1, color: C.muted, fontSize: 14 },
+  previewUnread: { color: C.text, fontWeight: "600" },
+  unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.mark },
+  skeletonAvatar: { width: 52, height: 52, borderRadius: 26 },
+  skeletonName: { width: "45%", height: 14, borderRadius: 7 },
+  skeletonRoute: { width: "30%", height: 10, borderRadius: 5, marginTop: 8 },
+  skeletonPreview: { width: "75%", height: 12, borderRadius: 6, marginTop: 8 },
   empty: {
-    minHeight: 220,
+    minHeight: 240,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
-    backgroundColor: SURFACE,
+    borderColor: C.border,
+    borderRadius: 24,
+    backgroundColor: C.surface,
+    boxShadow: t.shadow.card,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
     marginTop: 8,
   },
-  emptyTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  emptyTitle: { color: C.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.4 },
   emptyText: {
-    color: MUTED,
+    color: C.muted,
     fontSize: 14,
     lineHeight: 22,
     textAlign: "center",
-    marginTop: 10,
-    flexShrink: 1,
+    marginTop: 8,
+    maxWidth: 320,
   },
   error: {
-    marginBottom: 10,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#FFF1F0",
+    marginBottom: 12,
+    borderRadius: 20,
+    backgroundColor: C.dangerSoft,
     padding: 16,
   },
-  errorText: { color: "#B42318", fontSize: 14, flexShrink: 1 }
-});
+  errorHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  errorText: { flex: 1, color: C.danger, fontSize: 14, lineHeight: 20 },
+}));

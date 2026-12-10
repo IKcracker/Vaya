@@ -1,3 +1,4 @@
+import { LightOnly } from "@/providers/appearance-provider";
 import { DriverDashboard } from "@/components/driver-dashboard";
 import { ModeSwitch } from "@/components/mode-switch";
 import { ScreenState } from "@/components/screen-state";
@@ -18,7 +19,7 @@ import { fetchMobileDriver, MobileDriver, MobileDriverTrip } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 const GREEN = Design.color.primary;
-const GREEN_DARK = "#1765F3";
+const GREEN_DARK = "#4D6B00";
 const BG = Design.color.background;
 const TEXT = Design.color.text;
 const MUTED = Design.color.muted;
@@ -30,7 +31,16 @@ function statusTone(status: string) {
   return { bg: "#FFFAEB", text: "#B54708" };
 }
 
+/** The driver side keeps its light design whatever the appearance setting. */
 export default function DriverScreen() {
+  return (
+    <LightOnly>
+      <DriverScreenContent />
+    </LightOnly>
+  );
+}
+
+function DriverScreenContent() {
   const router = useRouter();
   const params = useLocalSearchParams<{ refresh?: string }>();
   const { loading: authLoading, session, passenger, user } = usePassengerAuth();
@@ -265,7 +275,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   border: { borderBottomWidth: 1, borderBottomColor: LINE },
-  chevron: { color: "#98A2B3", fontSize: 17, flexShrink: 1 },
+  chevron: { color: "#9AA29D", fontSize: 17, flexShrink: 1 },
   emptyText: {
     color: MUTED,
     fontSize: 14,

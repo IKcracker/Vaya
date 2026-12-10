@@ -1,17 +1,14 @@
 import { stopBackgroundDriverTracking } from "@/lib/background-driver-location";
 import { RetryButton } from "@/components/retry-button";
-import { Design } from "@/constants/design";
+import { AppIcon, type AppIconName } from "@/components/app-icon";
+import { Badge, ScreenHeader } from "@/components/ui/kit";
+import { PressableScale, Skeleton, enter } from "@/components/ui/motion";
+import { themedStyles, useColors, useDesign } from "@/hooks/use-design";
+import { haptic } from "@/lib/haptics";
 import { useState, useCallback } from "react";
 import { useRouter, useFocusEffect } from "expo-router";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from "react-native";
+import { Platform, ScrollView, Switch, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -21,14 +18,14 @@ import {
 } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const GREEN = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
+/** Switch knob: white in both appearances, like the system switch. */
+const KNOB = "#FFFFFF";
+// React Native Web colours the "on" knob separately (teal by default).
+const WEB_KNOB: object = Platform.OS === "web" ? { activeThumbColor: KNOB } : {};
 
 export default function PrivacySecurityScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
   const { session } = usePassengerAuth();
@@ -99,68 +96,107 @@ export default function PrivacySecurityScreen() {
     }
   }
 
+  function toggle(key: keyof MobilePrivacyPreferences, value: boolean) {
+    haptic.select();
+    void update(key, value);
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.page}>
-        <Header title="Privacy & Security" onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+        <ScreenHeader title="Privacy & Security" fallback="/settings" />
         {loading ? (
-          <View style={styles.state}>
-            <ActivityIndicator color={GREEN} />
+          <View style={[styles.group, styles.loading]} accessibilityLabel="Loading privacy settings">
+            {[0, 1, 2].map((slot) => (
+              <View key={slot}>
+                <View style={styles.row}>
+                  <Skeleton style={styles.skeletonTile} />
+                  <View style={styles.flex}>
+                    <Skeleton style={styles.skeletonTitle} />
+                    <Skeleton style={styles.skeletonNote} />
+                  </View>
+                  <Skeleton style={styles.skeletonSwitch} />
+                </View>
+                {slot < 2 ? <View style={styles.divider} /> : null}
+              </View>
+            ))}
           </View>
         ) : prefs ? (
           <>
-            <Text style={styles.section}>PRIVACY</Text>
-            <View style={styles.card}>
-              <ToggleRow
-                title="Profile photo visibility"
-                note="Display your profile photo to other travellers"
-                disabled={saving}
-                value={prefs.profileVisible}
-                onValueChange={(v) => void update("profileVisible", v)}
-              />
-              <ToggleRow
-                disabled={saving}
-                title="Share driver phone number"
-                note="Let confirmed passengers call you about their trip"
-                value={prefs.sharePhone}
-                onValueChange={(v) => void update("sharePhone", v)}
-              />
-              <ToggleRow
-                disabled={saving}
-                title="Location Sharing"
-                note="Allow trip location sharing during active journeys"
-                value={prefs.locationSharing}
-                onValueChange={(v) => void update("locationSharing", v)}
-                last
-              />
-            </View>
-            <Text style={styles.section}>SECURITY</Text>
-            <View style={styles.card}>
-              <InfoRow
-                title="Authentication"
-                note="Secure Vaya session active on this device"
-              />
-            </View>
-            <View style={styles.notice}>
-              <Text style={styles.noticeTitle}>Security controls</Text>
+            <Animated.View entering={enter(0)}>
+              <Text style={styles.section}>PRIVACY</Text>
+              <View style={styles.group}>
+                <ToggleRow
+                  icon="eye"
+                  title="Profile photo visibility"
+                  note="Display your profile photo to other travellers"
+                  disabled={saving}
+                  value={prefs.profileVisible}
+                  onValueChange={(v) => toggle("profileVisible", v)}
+                />
+                <ToggleRow
+                  icon="phone"
+                  disabled={saving}
+                  title="Share driver phone number"
+                  note="Let confirmed passengers call you about their trip"
+                  value={prefs.sharePhone}
+                  onValueChange={(v) => toggle("sharePhone", v)}
+                />
+                <ToggleRow
+                  icon="locate"
+                  disabled={saving}
+                  title="Location Sharing"
+                  note="Allow trip location sharing during active journeys"
+                  value={prefs.locationSharing}
+                  onValueChange={(v) => toggle("locationSharing", v)}
+                  last
+                />
+              </View>
+            </Animated.View>
+            <Animated.View entering={enter(1)}>
+              <Text style={styles.section}>SECURITY</Text>
+              <View style={styles.group}>
+                <View style={styles.row}>
+                  <RowIcon icon="lock" />
+                  <View style={styles.flex}>
+                    <Text style={styles.rowTitle}>Authentication</Text>
+                    <Text style={styles.rowNote}>Secure Vaya session active on this device</Text>
+                  </View>
+                  <View>
+                    <Badge label="Active" tone="success" />
+                  </View>
+                </View>
+              </View>
+            </Animated.View>
+            <Animated.View entering={enter(2)} style={styles.notice}>
+              <View style={styles.noticeHead}>
+                <AppIcon name="shield" size={18} color={C.primary} />
+                <Text style={styles.noticeTitle}>Security controls</Text>
+              </View>
               <Text style={styles.noticeText}>
                 Use Forgot password on the sign-in screen to receive a secure
                 password reset link.
               </Text>
-              <Pressable
+              <PressableScale
+                scaleTo={0.97}
                 accessibilityRole="button"
                 onPress={() => router.push("/auth")}
+                style={styles.noticeLink}
               >
-                <Text style={styles.saving}>Manage password →</Text>
-              </Pressable>
-            </View>
+                <Text style={styles.noticeLinkText}>Manage password</Text>
+                <AppIcon name="arrow" size={15} color={C.primary} />
+              </PressableScale>
+            </Animated.View>
           </>
         ) : null}
         {saving ? <Text style={styles.saving}>Saving…</Text> : null}
         {error ? (
           <View style={styles.error}>
             <>
-              <Text style={styles.errorText}>{error}</Text>
+              <View style={styles.errorHead}>
+                <AppIcon name="alert" size={18} color={C.danger} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
               <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
             </>
           </View>
@@ -169,23 +205,19 @@ export default function PrivacySecurityScreen() {
     </SafeAreaView>
   );
 }
-function Header({ title, onBack }: { title: string; onBack: () => void }) {
+
+function RowIcon({ icon }: { icon: AppIconName }) {
+  const styles = useStyles();
+  const C = useColors();
   return (
-    <View style={styles.header}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        onPress={onBack}
-        style={styles.back}
-      >
-        <Text style={styles.backText}>‹</Text>
-      </Pressable>
-      <Text style={styles.title}>{title}</Text>
-      <View style={{ width: 38 }} />
+    <View style={styles.tile}>
+      <AppIcon name={icon} size={18} color={C.text} />
     </View>
   );
 }
+
 function ToggleRow({
+  icon,
   title,
   note,
   value,
@@ -193,6 +225,7 @@ function ToggleRow({
   last,
   disabled,
 }: {
+  icon: AppIconName;
   title: string;
   note: string;
   disabled?: boolean;
@@ -200,142 +233,120 @@ function ToggleRow({
   onValueChange: (value: boolean) => void;
   last?: boolean;
 }) {
+  const styles = useStyles();
+  const { dark, color: C } = useDesign();
   return (
-    <View style={[styles.row, !last && styles.border]}>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.rowTitle}>{title}</Text>
-        <Text style={styles.rowNote}>{note}</Text>
+    <>
+      <View style={styles.row}>
+        <RowIcon icon={icon} />
+        <View style={styles.flex}>
+          <Text style={styles.rowTitle}>{title}</Text>
+          <Text style={styles.rowNote}>{note}</Text>
+        </View>
+        <Switch
+          accessibilityLabel={title}
+          disabled={disabled}
+          value={value}
+          onValueChange={onValueChange}
+          trackColor={{ false: dark ? C.inkLine : C.border, true: C.mark }}
+          ios_backgroundColor={dark ? C.inkLine : C.border}
+          thumbColor={KNOB}
+          {...WEB_KNOB}
+        />
       </View>
-      <Switch
-        accessibilityLabel={title}
-        disabled={disabled}
-        value={value}
-        onValueChange={onValueChange}
-        trackColor={{ false: "#D0D5DD", true: "#A6F4C5" }}
-        thumbColor={value ? GREEN : "#FFFFFF"}
-      />
-    </View>
+      {last ? null : <View style={styles.divider} />}
+    </>
   );
 }
-function InfoRow({
-  title,
-  note,
-  last,
-}: {
-  title: string;
-  note: string;
-  last?: boolean;
-}) {
-  return (
-    <View style={[styles.row, !last && styles.border]}>
-      <View>
-        <Text style={styles.rowTitle}>{title}</Text>
-        <Text style={styles.rowNote}>{note}</Text>
-      </View>
-    </View>
-  );
-}
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
   page: {
-    padding: 24,
+    paddingHorizontal: 20,
+    paddingTop: 8,
     paddingBottom: 40,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 12,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    minHeight: 48,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: {
-    color: TEXT,
-    fontSize: 29,
-    lineHeight: 43,
-    marginTop: -3,
-    flexShrink: 1,
-  },
-  title: { color: TEXT, fontSize: 26, fontWeight: "600", flexShrink: 1 },
   section: {
-    color: MUTED,
-    fontSize: 18,
-    fontWeight: "600",
-    letterSpacing: 0.8,
-    marginTop: 20,
-    marginBottom: 7,
-    flexShrink: 1,
+    color: C.muted,
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    marginTop: 24,
+    marginBottom: 10,
+    marginLeft: 4,
   },
-  card: {
-    backgroundColor: SURFACE,
+  group: {
+    backgroundColor: C.surface,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
     overflow: "hidden",
   },
   row: {
-    minHeight: 64,
-    padding: 12,
+    minHeight: 68,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: 12,
   },
-  border: { borderBottomWidth: 1, borderBottomColor: LINE },
-  rowTitle: { color: TEXT, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-  rowNote: {
-    color: MUTED,
-    fontSize: 14,
-    marginTop: 3,
-    maxWidth: 260,
-    flexShrink: 1,
+  loading: { marginTop: 47 },
+  divider: { height: 1, marginLeft: 62, backgroundColor: C.divider },
+  tile: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.field,
+    alignItems: "center",
+    justifyContent: "center",
   },
+  rowTitle: { color: C.text, fontSize: 15, fontWeight: "600" },
+  rowNote: { color: C.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
+
+  skeletonTile: { width: 36, height: 36, borderRadius: 12 },
+  skeletonTitle: { width: "55%", height: 14, borderRadius: 7 },
+  skeletonNote: { width: "85%", height: 10, borderRadius: 5, marginTop: 8 },
+  skeletonSwitch: { width: 51, height: 31, borderRadius: 16 },
+
   notice: {
-    marginTop: 18,
-    borderRadius: Design.radius.card,
-    backgroundColor: Design.color.primarySoft,
-    padding: 16,
+    marginTop: 20,
+    borderRadius: 24,
+    backgroundColor: C.limeSoft,
+    padding: 18,
   },
-  noticeTitle: {
-    color: "#1765F3",
-    fontSize: 18,
-    fontWeight: "600",
-    flexShrink: 1,
+  noticeHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  noticeTitle: { color: C.primaryDark, fontSize: 16, fontWeight: "800", letterSpacing: -0.2 },
+  noticeText: { color: C.primaryDark, fontSize: 14, lineHeight: 21, marginTop: 6 },
+  noticeLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    minHeight: 40,
+    marginTop: 12,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: C.surface,
   },
-  noticeText: {
-    color: "#1765F3",
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 3,
-    flexShrink: 1,
-  },
+  noticeLinkText: { color: C.primary, fontSize: 14, fontWeight: "700" },
+
   saving: {
-    color: MUTED,
-    fontSize: 14,
+    color: C.muted,
+    fontSize: 13,
     textAlign: "center",
-    marginTop: 12,
-    flexShrink: 1,
+    marginTop: 14,
   },
-  state: { minHeight: 180, alignItems: "center", justifyContent: "center" },
   error: {
-    marginTop: 12,
-    borderRadius: Design.radius.card,
-    backgroundColor: "#FFF1F0",
+    marginTop: 16,
+    borderRadius: 20,
+    backgroundColor: C.dangerSoft,
     padding: 16,
   },
-  errorText: { color: "#B42318", fontSize: 14, flexShrink: 1 },
-});
+  errorHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  errorText: { flex: 1, color: C.danger, fontSize: 14, lineHeight: 20 },
+}));

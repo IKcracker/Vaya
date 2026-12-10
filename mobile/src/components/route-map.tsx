@@ -1,13 +1,40 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { SymbolView } from "expo-symbols";
-import MapView, { Marker, Polyline } from "react-native-maps";
-import { StyleSheet, Text, View, Pressable } from "react-native";
+import MapView, { Marker, Polyline, type MapStyleElement } from "react-native-maps";
+import { Text, View, Pressable } from "react-native";
 
 import type { RoutePreview } from "@/lib/api";
 
-const GREEN = "#1765F3";
-const TEXT = "#101828";
-const MUTED = "#667085";
+import { AppIcon } from "@/components/app-icon";
+import { Themes } from "@/constants/design";
+import { themedStyles, useDesign } from "@/hooks/use-design";
+
+/** Google's default look (Android, and iOS with the Google provider). */
+const LIGHT_MAP_STYLE: MapStyleElement[] = [];
+
+const D = Themes.dark.color;
+/**
+ * A night map for the dark appearance, built from the dark palette. Google Maps only:
+ * Apple Maps follows `userInterfaceStyle` instead.
+ */
+const DARK_MAP_STYLE: MapStyleElement[] = [
+  { elementType: "geometry", stylers: [{ color: D.surface }] },
+  { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: D.muted }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: D.background }] },
+  { featureType: "administrative", elementType: "geometry.stroke", stylers: [{ color: D.inkLine }] },
+  { featureType: "administrative.locality", elementType: "labels.text.fill", stylers: [{ color: D.onInkMuted }] },
+  { featureType: "landscape.natural", elementType: "geometry", stylers: [{ color: "#141513" }] },
+  { featureType: "poi", stylers: [{ visibility: "off" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: D.field }] },
+  { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: D.background }] },
+  { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: D.placeholder }] },
+  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: D.inkRaised }] },
+  { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: D.background }] },
+  { featureType: "transit", stylers: [{ visibility: "off" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#0B1014" }] },
+  { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#4F5A63" }] },
+];
 
 function regionForRoute(route: RoutePreview) {
   const latitudes = route.path.map((point) => point.latitude);
@@ -64,6 +91,8 @@ export function RouteMap({
     isFresh?: boolean;
   } | null;
 }) {
+  const styles = useStyles();
+  const { dark, color: C } = useDesign();
   const region = regionForRoute(route);
   const map = useRef<MapView>(null);
   const [ready, setReady] = useState(false);
@@ -84,6 +113,7 @@ export function RouteMap({
   useEffect(() => {
     if (ready) fitRoute();
   }, [ready, fitRoute]);
+  const stale = liveLocation?.isFresh === false;
 
   return (
     <View style={[styles.wrap, { height }, edgeToEdge && { borderRadius: 0 }]}>
@@ -91,7 +121,10 @@ export function RouteMap({
         ref={map}
         onMapReady={() => setReady(true)}
         loadingEnabled
-        loadingIndicatorColor={GREEN}
+        loadingIndicatorColor={C.primary}
+        loadingBackgroundColor={C.field}
+        userInterfaceStyle={dark ? "dark" : "light"}
+        customMapStyle={dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE}
         key={`${route.origin.latitude}-${route.origin.longitude}-${route.destination.latitude}-${route.destination.longitude}`}
         style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
         initialRegion={region}
@@ -99,59 +132,60 @@ export function RouteMap({
         pitchEnabled={false}
         rotateEnabled={false}
       >
+        <Polyline
+          coordinates={route.path}
+          strokeColor={C.surface}
+          strokeWidth={10}
+          lineJoin="round"
+          lineCap="round"
+        />
+        <Polyline
+          coordinates={route.path}
+          strokeColor={C.mark}
+          strokeWidth={5}
+          lineJoin="round"
+          lineCap="round"
+        />
         <Marker
           coordinate={route.origin}
           title={from}
           description="Pickup"
-          pinColor={GREEN}
-        />
+          anchor={{ x: 0.5, y: 0.5 }}
+        >
+          <View style={styles.originMarker} />
+        </Marker>
         <Marker
           coordinate={route.destination}
           title={to}
           description="Destination"
-        />
+          anchor={{ x: 0.5, y: 0.5 }}
+        >
+          <View style={styles.destinationMarker}>
+            <View style={styles.destinationCore} />
+          </View>
+        </Marker>
         {liveLocation ? (
           <Marker
             coordinate={{
               latitude: liveLocation.latitude,
               longitude: liveLocation.longitude,
             }}
-            title={
-              liveLocation.isFresh === false
-                ? "Driver location"
-                : "Driver live location"
-            }
-            description={
-              liveLocation.isFresh === false
-                ? "Last known position"
-                : "Updating live"
-            }
+            title={stale ? "Driver location" : "Driver live location"}
+            description={stale ? "Last known position" : "Updating live"}
           >
-            <View
-              style={[
-                styles.driverMarker,
-                liveLocation.isFresh === false && styles.driverMarkerStale,
-              ]}
-            >
+            <View style={[styles.driverMarker, stale && styles.driverMarkerStale]}>
               <SymbolView
                 name={{
                   ios: "car.fill",
                   android: "directions_car",
                   web: "directions_car",
                 }}
-                tintColor={GREEN}
-                size={20}
+                tintColor={stale ? C.onInkMuted : C.lime}
+                size={19}
               />
             </View>
           </Marker>
         ) : null}
-        <Polyline
-          coordinates={route.path}
-          strokeColor="#2563EB"
-          strokeWidth={4}
-          lineJoin="round"
-          lineCap="round"
-        />
       </MapView>
 
       <View style={[styles.controls, { top: edgeToEdge ? 84 : 12 }]}>
@@ -159,7 +193,7 @@ export function RouteMap({
           accessibilityRole="button"
           accessibilityLabel="Show entire route"
           onPress={fitRoute}
-          style={styles.control}
+          style={({ pressed }) => [styles.control, pressed && styles.pressed]}
         >
           <SymbolView
             name={{
@@ -167,7 +201,7 @@ export function RouteMap({
               android: "zoom_out_map",
               web: "zoom_out_map",
             }}
-            tintColor={TEXT}
+            tintColor={C.text}
             size={20}
           />
         </Pressable>
@@ -186,7 +220,7 @@ export function RouteMap({
                 350,
               )
             }
-            style={styles.control}
+            style={({ pressed }) => [styles.control, pressed && styles.pressed]}
           >
             <SymbolView
               name={{
@@ -194,7 +228,7 @@ export function RouteMap({
                 android: "my_location",
                 web: "my_location",
               }}
-              tintColor={GREEN}
+              tintColor={C.primary}
               size={20}
             />
           </Pressable>
@@ -228,10 +262,15 @@ export function RouteMapFallback({
   height?: number;
   edgeToEdge?: boolean;
 }) {
+  const styles = useStyles();
+  const { color: C } = useDesign();
   return (
     <View
       style={[styles.fallback, { height }, edgeToEdge && { borderRadius: 0 }]}
     >
+      <View style={styles.fallbackIcon}>
+        <AppIcon name="map" size={20} color={C.primary} />
+      </View>
       <Text style={styles.fallbackRoute}>
         {from} → {to}
       </Text>
@@ -250,77 +289,82 @@ function formatDuration(minutes: number) {
   return `${hours} hr ${remaining} min`;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((C, t) => ({
+  pressed: { opacity: 0.75 },
   controls: { position: "absolute", right: 20, gap: 10 },
   control: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#FFFFFF",
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
     alignItems: "center",
     justifyContent: "center",
-    elevation: 3,
-    boxShadow: "0 2px 10px #00000015",
+    boxShadow: t.shadow.float,
   },
-  wrap: {
-    overflow: "hidden",
-    borderRadius: 9,
-    backgroundColor: "#E8EFFA",
-  },
+  wrap: { overflow: "hidden", borderRadius: 20, backgroundColor: C.field },
   routeBadge: {
     position: "absolute",
-    left: 8,
-    right: 8,
-    bottom: 8,
-    borderRadius: 7,
-    backgroundColor: "rgba(255,255,255,0.94)",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    left: 10,
+    right: 10,
+    bottom: 10,
+    borderRadius: 16,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    boxShadow: t.shadow.card,
   },
-  routeText: {
-    color: TEXT,
-    fontSize: 14,
-    fontWeight: "600",
+  routeText: { color: C.text, fontSize: 14, fontWeight: "700" },
+  meta: { color: C.muted, fontSize: 12, marginTop: 2 },
+  originMarker: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 5,
+    borderColor: C.mark,
+    backgroundColor: C.surface,
   },
-  meta: {
-    color: MUTED,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  driverMarker: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 3,
-    borderColor: GREEN,
+  destinationMarker: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: C.text,
+    borderWidth: 2,
+    borderColor: C.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-  driverMarkerStale: {
-    borderColor: "#98A2B3",
-    opacity: 0.72,
+  destinationCore: { width: 8, height: 8, borderRadius: 3, backgroundColor: C.lime },
+  driverMarker: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: C.ink,
+    borderWidth: 3,
+    borderColor: C.lime,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  driverMarkerText: {
-    fontSize: 16,
-  },
+  driverMarkerStale: { borderColor: C.placeholder, backgroundColor: C.inkRaised },
   fallback: {
-    borderRadius: 9,
-    backgroundColor: "#EEF4F0",
+    borderRadius: 20,
+    backgroundColor: C.field,
     alignItems: "center",
     justifyContent: "center",
     padding: 14,
   },
-  fallbackRoute: {
-    color: TEXT,
-    fontSize: 18,
-    fontWeight: "900",
-    textAlign: "center",
+  fallbackIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: C.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
   },
-  fallbackText: {
-    color: MUTED,
-    fontSize: 14,
-    marginTop: 4,
-    textAlign: "center",
-  },
-});
+  fallbackRoute: { color: C.text, fontSize: 18, fontWeight: "800", textAlign: "center", letterSpacing: -0.3 },
+  fallbackText: { color: C.muted, fontSize: 14, marginTop: 4, textAlign: "center" },
+}));

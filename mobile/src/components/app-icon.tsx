@@ -1,5 +1,5 @@
 import { SymbolView } from "expo-symbols";
-import { Design } from "@/constants/design";
+import { useColors } from "@/hooks/use-design";
 
 const icons = {
   home: { ios: "house.fill", android: "home", web: "home" },
@@ -18,11 +18,58 @@ const icons = {
   bell: { ios: "bell", android: "notifications_none", web: "notifications_none" },
   plus: { ios: "plus", android: "add", web: "add" },
   road: { ios: "point.topleft.down.curvedto.point.bottomright.up", android: "route", web: "route" },
+  sun: { ios: "sun.max.fill", android: "light_mode", web: "light_mode" },
+  moon: { ios: "moon.stars.fill", android: "dark_mode", web: "dark_mode" },
+  verified: { ios: "checkmark.seal.fill", android: "verified", web: "verified" },
+  sparkle: { ios: "sparkles", android: "auto_awesome", web: "auto_awesome" },
+  calendar: { ios: "calendar", android: "calendar_today", web: "calendar_today" },
+  seat: { ios: "person.fill", android: "person", web: "person" },
+  close: { ios: "xmark", android: "close", web: "close" },
+  swap: { ios: "arrow.up.arrow.down", android: "swap_vert", web: "swap_vert" },
+  chevron: { ios: "chevron.right", android: "chevron_right", web: "chevron_right" },
+  minus: { ios: "minus", android: "remove", web: "remove" },
+  history: { ios: "clock.arrow.circlepath", android: "history", web: "history" },
+  fit: { ios: "arrow.up.left.and.arrow.down.right", android: "zoom_out_map", web: "zoom_out_map" },
+  locate: { ios: "location.fill", android: "near_me", web: "near_me" },
+  flame: { ios: "flame.fill", android: "local_fire_department", web: "local_fire_department" },
+  trend: { ios: "chart.line.uptrend.xyaxis", android: "trending_up", web: "trending_up" },
+  settings: { ios: "gearshape", android: "settings", web: "settings" },
+  lock: { ios: "lock.fill", android: "lock", web: "lock" },
+  help: { ios: "questionmark.circle", android: "help_outline", web: "help_outline" },
+  phone: { ios: "phone.fill", android: "call", web: "call" },
+  card: { ios: "creditcard.fill", android: "credit_card", web: "credit_card" },
+  cash: { ios: "banknote", android: "payments", web: "payments" },
+  receipt: { ios: "doc.plaintext", android: "receipt_long", web: "receipt_long" },
+  info: { ios: "info.circle", android: "info", web: "info" },
+  alert: { ios: "exclamationmark.circle", android: "error_outline", web: "error_outline" },
+  warning: { ios: "exclamationmark.triangle", android: "warning_amber", web: "warning_amber" },
+  edit: { ios: "pencil", android: "edit", web: "edit" },
+  check: { ios: "checkmark", android: "check", web: "check" },
+  star: { ios: "star.fill", android: "star", web: "star" },
+  trash: { ios: "trash", android: "delete_outline", web: "delete_outline" },
+  globe: { ios: "globe", android: "language", web: "language" },
+  logout: { ios: "rectangle.portrait.and.arrow.right", android: "logout", web: "logout" },
+  mail: { ios: "envelope", android: "mail_outline", web: "mail_outline" },
+  camera: { ios: "camera.fill", android: "photo_camera", web: "photo_camera" },
+  tune: { ios: "slider.horizontal.3", android: "tune", web: "tune" },
+  map: { ios: "map", android: "map", web: "map" },
+  chat: { ios: "bubble.left", android: "chat_bubble_outline", web: "chat_bubble_outline" },
+  send: { ios: "paperplane.fill", android: "send", web: "send" },
+  share: { ios: "square.and.arrow.up", android: "share", web: "share" },
+  eye: { ios: "eye", android: "visibility", web: "visibility" },
+  appearance: { ios: "circle.lefthalf.filled", android: "contrast", web: "contrast" },
+  document: { ios: "doc.text", android: "description", web: "description" },
+  people: { ios: "person.2.fill", android: "group", web: "group" },
+  offline: { ios: "wifi.exclamationmark", android: "wifi_off", web: "wifi_off" },
+  bolt: { ios: "bolt.fill", android: "bolt", web: "bolt" },
+  heart: { ios: "heart.fill", android: "favorite", web: "favorite" },
+  sos: { ios: "sos", android: "sos", web: "sos" },
 } as const;
 export type AppIconName = keyof typeof icons;
 
-export function AppIcon({ name, size = 22, color = Design.color.primary }: {
+export function AppIcon({ name, size = 22, color }: {
   name: AppIconName; size?: number; color?: string;
 }) {
-  return <SymbolView name={icons[name]} size={size} tintColor={color} />;
+  const C = useColors();
+  return <SymbolView name={icons[name]} size={size} tintColor={color ?? C.primary} />;
 }

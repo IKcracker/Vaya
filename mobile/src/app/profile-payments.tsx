@@ -1,26 +1,17 @@
+import { AppIcon } from "@/components/app-icon";
 import { RetryButton } from "@/components/retry-button";
+import { Badge, ScreenHeader } from "@/components/ui/kit";
+import { PressableScale, Skeleton, enter } from "@/components/ui/motion";
 import { Design } from "@/constants/design";
+import { themedStyles, useColors } from "@/hooks/use-design";
 import { useState, useCallback } from "react";
 import { useRouter, useFocusEffect } from "expo-router";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { fetchPassengerPayments, PassengerPayment } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
-
-const BLUE = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-ZA", {
@@ -34,6 +25,8 @@ function formatDate(value: string) {
 }
 
 export default function ProfilePaymentsScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
   const { session } = usePassengerAuth();
@@ -77,227 +70,205 @@ export default function ProfilePaymentsScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.page}>
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            style={styles.back}
-          >
-            <Text style={styles.backText}>‹</Text>
-          </Pressable>
-          <View>
-            <Text style={styles.eyebrow}>ACCOUNT</Text>
-            <Text style={styles.title}>Payments</Text>
-          </View>
-        </View>
+      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+        <ScreenHeader title="Payments" fallback="/profile" />
 
-        <Text style={styles.subtitle}>
-          Payment attempts and settled transactions linked to your bookings.
-        </Text>
+        <Animated.View entering={enter(0)}>
+          <Text style={styles.subtitle}>
+            Payment attempts and settled transactions linked to your bookings.
+          </Text>
+        </Animated.View>
 
         {loading ? (
-          <View style={styles.stateCard}>
-            <ActivityIndicator color={BLUE} />
-            <Text style={styles.stateTitle}>Loading payments</Text>
+          <View
+            style={styles.list}
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel="Loading payments"
+          >
+            {[0, 1, 2].map((slot) => (
+              <View key={slot}>
+                {slot ? <View style={styles.divider} /> : null}
+                <View style={styles.row}>
+                  <Skeleton style={styles.skeletonTile} />
+                  <View style={styles.flex}>
+                    <Skeleton style={styles.skeletonLine} />
+                    <Skeleton style={styles.skeletonMeta} />
+                  </View>
+                  <Skeleton style={styles.skeletonAmount} />
+                </View>
+              </View>
+            ))}
           </View>
         ) : error ? (
-          <View style={styles.errorCard}>
-            <Text style={styles.errorTitle}>Couldn’t load payments</Text>
+          <Animated.View entering={enter(1)} style={styles.errorCard}>
+            <View style={styles.errorHead}>
+              <AppIcon name="alert" size={18} color={C.danger} />
+              <Text style={styles.errorTitle}>Couldn’t load payments</Text>
+            </View>
             <>
               <Text style={styles.errorText}>{error}</Text>
               <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
             </>
-          </View>
+          </Animated.View>
         ) : payments.length ? (
-          <View style={styles.list}>
-            {payments.map((payment, index) => (
-              <Pressable
-                accessibilityRole="button"
-                key={payment.reference}
-                onPress={() =>
-                  router.push({
-                    pathname: "/payment/[id]",
-                    params: { id: payment.bookingId },
-                  })
-                }
-                style={[
-                  styles.row,
-                  index < payments.length - 1 && styles.border,
-                ]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.route}>{payment.route}</Text>
-                  <Text style={styles.meta}>
-                    {payment.reference} · {formatDate(payment.createdAt)}
-                  </Text>
-                  <Text style={styles.method}>{payment.method}</Text>
-                </View>
-                <View style={styles.right}>
-                  <Text style={styles.amount}>{payment.amount}</Text>
-                  <Text
-                    style={[
-                      styles.status,
-                      payment.status === "Settled"
-                        ? styles.settled
-                        : styles.pending,
-                    ]}
+          <Animated.View entering={enter(1)} style={styles.list}>
+            {payments.map((payment, index) => {
+              const settled = payment.status === "Settled";
+              return (
+                <View key={payment.reference}>
+                  {index ? <View style={styles.divider} /> : null}
+                  <PressableScale
+                    scaleTo={0.98}
+                    accessibilityRole="button"
+                    onPress={() =>
+                      router.push({
+                        pathname: "/payment/[id]",
+                        params: { id: payment.bookingId },
+                      })
+                    }
+                    style={styles.row}
                   >
-                    {payment.status}
-                  </Text>
+                    <View style={[styles.rowIcon, settled && styles.rowIconSettled]}>
+                      <AppIcon
+                        name={settled ? "check" : "receipt"}
+                        size={17}
+                        color={settled ? C.success : C.muted}
+                      />
+                    </View>
+                    <View style={styles.flex}>
+                      <Text style={styles.route}>{payment.route}</Text>
+                      <Text style={styles.meta}>
+                        {payment.reference} · {formatDate(payment.createdAt)}
+                      </Text>
+                      <Text style={styles.method}>{payment.method}</Text>
+                    </View>
+                    <View style={styles.right}>
+                      <Text style={styles.amount}>{payment.amount}</Text>
+                      <View>
+                        <Badge label={payment.status} tone={settled ? "success" : "warning"} />
+                      </View>
+                    </View>
+                  </PressableScale>
                 </View>
-              </Pressable>
-            ))}
-          </View>
+              );
+            })}
+          </Animated.View>
         ) : (
-          <View style={styles.stateCard}>
+          <Animated.View entering={enter(1)} style={styles.stateCard}>
+            <View style={styles.stateIcon}>
+              <AppIcon name="receipt" size={24} color={C.primary} />
+            </View>
             <Text style={styles.stateTitle}>No payment history yet</Text>
             <Text style={styles.stateText}>
               Payments will appear here after you start a booking checkout.
             </Text>
-          </View>
+          </Animated.View>
         )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
-  page: {
-    padding: 24,
-    paddingBottom: 40,
-    width: "100%",
-    maxWidth: 600,
-    alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 12,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 20,
-    minHeight: 48,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: {
-    color: TEXT,
-    fontSize: 30,
-    lineHeight: 44,
-    marginTop: -3,
-    flexShrink: 1,
-  },
-  eyebrow: {
-    color: BLUE,
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1.1,
-    flexShrink: 1,
-  },
-  title: {
-    color: TEXT,
-    fontSize: 26,
-    fontWeight: "600",
-    marginTop: 3,
-    flexShrink: 1,
-  },
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  page: Design.page,
+  flex: { flex: 1 },
   subtitle: {
-    color: MUTED,
+    color: C.muted,
     fontSize: 14,
     lineHeight: 21,
-    marginTop: 18,
+    marginTop: 12,
     marginBottom: 16,
-    flexShrink: 1,
   },
+
   stateCard: {
-    minHeight: 170,
+    minHeight: 200,
     borderWidth: 1,
-    borderColor: LINE,
+    borderColor: C.border,
     borderRadius: Design.radius.card,
-    backgroundColor: SURFACE,
+    backgroundColor: C.surface,
+    boxShadow: t.shadow.card,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
   },
+  stateIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   stateTitle: {
-    color: TEXT,
+    color: C.text,
     fontSize: 18,
-    fontWeight: "600",
-    marginTop: 10,
-    flexShrink: 1,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+    marginTop: 14,
   },
   stateText: {
-    color: MUTED,
+    color: C.muted,
     fontSize: 14,
     lineHeight: 21,
     textAlign: "center",
     marginTop: 4,
-    flexShrink: 1,
+    maxWidth: 300,
   },
+
   errorCard: {
     borderWidth: 1,
-    borderColor: "#FECACA",
-    backgroundColor: "#FFF8F7",
+    borderColor: t.dark ? "rgba(255, 138, 128, 0.25)" : "#FECDCA",
+    backgroundColor: C.dangerSoft,
     borderRadius: Design.radius.card,
     padding: 16,
   },
-  errorTitle: {
-    color: "#B42318",
-    fontSize: 18,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  errorText: {
-    color: "#B42318",
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 4,
-    flexShrink: 1,
-  },
+  errorHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  errorTitle: { flexShrink: 1, color: C.danger, fontSize: 16, fontWeight: "800" },
+  errorText: { color: C.text, fontSize: 14, lineHeight: 21, marginTop: 6 },
+
   list: {
     borderWidth: 1,
-    borderColor: LINE,
+    borderColor: C.border,
     borderRadius: Design.radius.card,
-    backgroundColor: SURFACE,
+    backgroundColor: C.surface,
+    boxShadow: t.shadow.card,
     overflow: "hidden",
   },
   row: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 12,
-    padding: 15,
-    minHeight: 64,
-    paddingVertical: 10,
+    minHeight: 72,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: C.surface,
   },
-  border: { borderBottomWidth: 1, borderBottomColor: LINE },
-  route: { color: TEXT, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-  meta: {
-    color: MUTED,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 4,
-    flexShrink: 1,
+  divider: { height: 1, marginLeft: 64, backgroundColor: C.divider },
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.field,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  method: {
-    color: BLUE,
-    fontSize: 14,
-    fontWeight: "600",
-    marginTop: 5,
-    flexShrink: 1,
+  rowIconSettled: { backgroundColor: C.successSoft },
+  route: { color: C.text, fontSize: 15, fontWeight: "600" },
+  meta: { color: C.muted, fontSize: 12.5, lineHeight: 18, marginTop: 2 },
+  method: { color: C.primary, fontSize: 13, fontWeight: "600", marginTop: 3 },
+  right: { alignItems: "flex-end", gap: 6 },
+  amount: {
+    color: C.text,
+    fontSize: 18,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"],
   },
-  right: { alignItems: "flex-end" },
-  amount: { color: TEXT, fontSize: 24, fontWeight: "600", flexShrink: 1 },
-  status: { marginTop: 6, fontSize: 12, fontWeight: "600", flexShrink: 1 },
-  settled: { color: "#027A48" },
-  pending: { color: "#B54708" },
-});
+
+  skeletonTile: { width: 36, height: 36, borderRadius: 12 },
+  skeletonLine: { width: "70%", height: 13 },
+  skeletonMeta: { width: "45%", height: 10, marginTop: 6 },
+  skeletonAmount: { width: 56, height: 18, borderRadius: 8 },
+}));

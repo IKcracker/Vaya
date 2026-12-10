@@ -1,42 +1,49 @@
 import { useRouter } from "expo-router";
 import { completeOnboarding } from "@/lib/onboarding-storage";
 import { useState } from "react";
-import { SymbolView } from "expo-symbols";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Design } from "@/constants/design";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import Animated from "react-native-reanimated";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { Image } from "expo-image";
 import { BrandMark } from "@/components/brand-mark";
-import { JourneyHero } from "@/components/journey-hero";
-import { AppIcon } from "@/components/app-icon";
+import { journeyImage } from "@/components/journey-hero";
+import { AppIcon, type AppIconName } from "@/components/app-icon";
+import { PressableScale, enter } from "@/components/ui/motion";
+import { themedStyles, useColors } from "@/hooks/use-design";
+import { useDisplayFont } from "@/hooks/use-display-font";
+import { haptic } from "@/lib/haptics";
 
-const benefits = [
-  {
-    title: "Find your next ride",
-    copy: "Search routes, compare fares and choose a trip that works for you.",
-    ios: "magnifyingglass",
-    material: "search",
-  },
-  {
-    title: "Keep every trip together",
-    copy: "Manage your bookings, payments and conversations in one place.",
-    ios: "ticket",
-    material: "confirmation_number",
-  },
-  {
-    title: "Make room for someone",
-    copy: "Apply to drive and offer seats on journeys you already make.",
-    ios: "car",
-    material: "directions_car",
-  },
-] as const;
+const PROMISES: { icon: AppIconName; label: string; value: string }[] = [
+  { icon: "verified", label: "Drivers", value: "Verified" },
+  { icon: "lock", label: "Payments", value: "Secure" },
+  { icon: "locate", label: "Trips", value: "Live" },
+];
+
+const STEPS: { icon: AppIconName; title: string; copy: string }[] = [
+  { icon: "search", title: "Find your next ride", copy: "Search routes, compare fares and pick a trip that suits you." },
+  { icon: "ticket", title: "Keep every trip together", copy: "Bookings, payments and chats with your driver in one place." },
+  { icon: "car", title: "Make room for someone", copy: "Drive a route you already take and fill your empty seats." },
+];
+
+// The hero is always the dark photo, so its text is white (and lime) in both appearances.
+const ON_PHOTO = "#FFFFFF";
+const LIME = "#D4FF3A";
+const PAGE_DARK = "#0B0B0C";
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const styles = useStyles();
+  const C = useColors();
+  const display = useDisplayFont();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [busy, setBusy] = useState<"/auth" | "/" | null>(null);
   const [error, setError] = useState<string | null>(null);
+
   async function finishOnboarding(destination: "/auth" | "/") {
     if (busy) return;
-    setBusy(true);
+    haptic.tap();
+    setBusy(destination);
     setError(null);
     try {
       await completeOnboarding();
@@ -44,134 +51,193 @@ export default function OnboardingScreen() {
     } catch {
       setError("Unable to save your preferences. Please try again.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.page}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.top}><BrandMark /><Text style={styles.topLabel}>GO TOGETHER</Text></View>
-        <JourneyHero title={"Good company.\nGreat journeys."} subtitle="Discover a better way to travel across South Africa." eyebrow="WELCOME TO VAYA" />
-        <View style={styles.intro}>
-          <Text style={styles.title}>More than a seat.</Text>
-          <Text style={styles.copy}>A simpler way to get there, together.</Text>
+    <SafeAreaView style={styles.safe} edges={["left", "right", "bottom"]}>
+      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false} bounces={false}>
+        <View style={[styles.hero, { minHeight: Math.max(470, Math.round(height * 0.64)), paddingTop: insets.top + 10 }]}>
+          <Image source={journeyImage} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" />
+          <View style={styles.shade} />
+
+          <View style={styles.topBar}>
+            <BrandMark inverted />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Skips sign-in and shows rides"
+              disabled={!!busy}
+              hitSlop={8}
+              onPress={() => void finishOnboarding("/")}
+              style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
+            >
+              <Text style={styles.skipText}>Browse rides</Text>
+            </Pressable>
+          </View>
+
+          <Animated.View entering={enter(0)} style={styles.copy}>
+            <Text style={[styles.headline, display]} accessibilityRole="header" accessibilityLabel="Ride together. Go further.">
+              RIDE{"\n"}
+              <Text style={styles.headlineLime}>TOGETHER</Text>
+              {"\n"}GO FURTHER
+            </Text>
+            <Text style={styles.lede}>
+              Good company.{"\n"}Great journeys.
+            </Text>
+            <PressableScale
+              scaleTo={0.96}
+              accessibilityRole="button"
+              accessibilityState={{ busy: busy === "/auth" }}
+              disabled={!!busy}
+              onPress={() => void finishOnboarding("/auth")}
+              style={styles.start}
+            >
+              <Text style={styles.startText}>Get started</Text>
+              {busy === "/auth" ? (
+                <ActivityIndicator size="small" color={C.onLime} />
+              ) : (
+                <AppIcon name="arrow" size={20} color={C.onLime} />
+              )}
+            </PressableScale>
+          </Animated.View>
         </View>
-        <View style={styles.benefits}>
-          {benefits.map((item) => (
-            <View key={item.title} style={styles.benefit}>
-              <View style={styles.icon}>
-                <SymbolView
-                  name={{
-                    ios: item.ios,
-                    android: item.material,
-                    web: item.material,
-                  }}
-                  tintColor={Design.color.primary}
-                  size={22}
-                />
-              </View>
-              <View style={styles.benefitCopy}>
-                <Text style={styles.benefitTitle}>{item.title}</Text>
-                <Text style={styles.benefitText}>{item.copy}</Text>
-              </View>
+
+        <View style={styles.body}>
+          {error ? (
+            <Text accessibilityLiveRegion="polite" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
+
+          <Animated.View entering={enter(1)} style={styles.card}>
+            <Text style={styles.cardTitle}>Why riders choose Vaya</Text>
+            <View style={styles.promises}>
+              {PROMISES.map((item, index) => (
+                <View key={item.label} style={[styles.promise, index > 0 && styles.promiseDivider]}>
+                  <AppIcon name={item.icon} size={22} color={C.primary} />
+                  <Text style={styles.promiseLabel}>{item.label}</Text>
+                  <Text style={styles.promiseValue}>{item.value}</Text>
+                </View>
+              ))}
             </View>
-          ))}
+          </Animated.View>
+
+          <Animated.View entering={enter(2)} style={styles.steps}>
+            {STEPS.map((item, index) => (
+              <View key={item.title} style={[styles.step, index > 0 && styles.stepDivider]}>
+                <View style={styles.stepIcon}>
+                  <AppIcon name={item.icon} size={19} color={C.primary} />
+                </View>
+                <View style={styles.flex}>
+                  <Text style={styles.stepTitle}>{item.title}</Text>
+                  <Text style={styles.stepText}>{item.copy}</Text>
+                </View>
+              </View>
+            ))}
+          </Animated.View>
+
+          <Text style={styles.footer}>Your next journey, with Vaya.</Text>
         </View>
-        {error ? <Text style={styles.copy}>{error}</Text> : null}
-        <Pressable
-          disabled={busy}
-          accessibilityRole="button"
-          onPress={() => void finishOnboarding("/auth")}
-          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-        >
-          <Text style={styles.primaryText}>
-            {busy ? "Getting ready…" : "Let’s go"}
-          </Text>
-          <AppIcon name="arrow" color="#FFFFFF" size={21} />
-        </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void finishOnboarding("/")} style={styles.browse}>
-          <Text style={styles.browseText}>Browse rides first</Text>
-        </Pressable>
-        <Text style={styles.footer}>Your next journey, with Vaya.</Text>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Design.color.background },
-  page: { ...Design.page, flexGrow: 1, paddingTop: 20, paddingBottom: 24 },
-  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 22 },
-  topLabel: { fontSize: 9, fontWeight: "800", letterSpacing: 1.2, color: Design.color.muted },
-  brand: {
-    fontSize: 30,
-    fontWeight: "700",
-    letterSpacing: -1,
-    color: Design.color.text,
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
+  pressed: { opacity: 0.7 },
+  page: { flexGrow: 1, paddingBottom: 24 },
+
+  // Full-bleed photo with the headline at its foot. In dark mode it melts into the page.
+  hero: {
+    justifyContent: "space-between",
+    paddingHorizontal: 22,
+    paddingBottom: 30,
+    overflow: "hidden",
+    backgroundColor: PAGE_DARK,
+    borderBottomLeftRadius: t.dark ? 0 : 36,
+    borderBottomRightRadius: t.dark ? 0 : 36,
   },
-  intro: { marginTop: 26, marginBottom: 18 },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 1.4,
-    color: Design.color.primary,
-    marginBottom: 14,
+  shade: {
+    ...StyleSheet.absoluteFill,
+    backgroundImage: `linear-gradient(180deg, rgba(11, 11, 12, 0.55) 0%, rgba(11, 11, 12, 0) 22%, rgba(11, 11, 12, 0.35) 48%, rgba(11, 11, 12, 0.92) 78%, ${PAGE_DARK} 100%)`,
   },
-  title: {
-    fontSize: 25,
-    lineHeight: 32,
-    fontWeight: "800",
-    letterSpacing: -0.7,
-    color: Design.color.text,
-  },
-  copy: {
-    fontSize: 13,
-    lineHeight: 21,
-    color: Design.color.muted,
-    marginTop: 7,
-  },
-  benefits: { gap: 20, marginBottom: 24, padding: 20, borderRadius: 24, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: Design.color.border, boxShadow: Design.shadow.card },
-  benefit: { flexDirection: "row", gap: 13, alignItems: "flex-start" },
-  icon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: Design.color.primarySoft,
-    alignItems: "center",
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  skip: {
+    minHeight: 40,
     justifyContent: "center",
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: "rgba(11, 11, 12, 0.45)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.16)",
   },
-  benefitCopy: { flex: 1 },
-  benefitTitle: { fontSize: 14, fontWeight: "700", color: Design.color.text },
-  benefitText: {
-    fontSize: 12,
-    lineHeight: 18,
-    color: Design.color.muted,
-    marginTop: 5,
-  },
-  primary: {
-    minHeight: 56,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 17,
-    backgroundColor: Design.color.primary,
+  skipText: { color: ON_PHOTO, fontSize: 13, fontWeight: "700" },
+  copy: { marginTop: 40 },
+  headline: { color: ON_PHOTO, fontSize: 54, lineHeight: 60, textTransform: "uppercase" },
+  headlineLime: { color: LIME },
+  lede: { color: "rgba(255, 255, 255, 0.78)", fontSize: 15, lineHeight: 22, marginTop: 10 },
+  start: {
+    alignSelf: "flex-start",
+    minHeight: 54,
+    marginTop: 22,
+    paddingLeft: 26,
+    paddingRight: 22,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: "auto",
-    boxShadow: Design.shadow.button,
+    gap: 34,
+    borderRadius: 27,
+    backgroundColor: LIME,
+    boxShadow: "0px 12px 28px rgba(212, 255, 58, 0.3)",
   },
-  primaryText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
-  arrow: { fontSize: 22, color: "#FFFFFF" },
-  browse: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 6 },
-  browseText: { fontSize: 13, color: Design.color.primary, fontWeight: "600" },
-  pressed: { opacity: 0.7 },
-  footer: {
-    textAlign: "center",
-    fontSize: 12,
-    color: Design.color.muted,
+  startText: { color: C.onLime, fontSize: 16, fontWeight: "800", letterSpacing: -0.2 },
+
+  body: { paddingHorizontal: 20, width: "100%", maxWidth: 600, alignSelf: "center" },
+  error: {
+    color: C.danger,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "600",
     marginTop: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 16,
+    backgroundColor: C.dangerSoft,
+    overflow: "hidden",
   },
-});
+
+  // Promise strip, like a stats card: icon, label, value, split by hairlines.
+  card: {
+    marginTop: t.dark ? 4 : 20,
+    paddingTop: 16,
+    paddingBottom: 18,
+    borderRadius: 24,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  cardTitle: { color: C.text, fontSize: 15, fontWeight: "700", paddingHorizontal: 18 },
+  promises: { flexDirection: "row", marginTop: 16 },
+  promise: { flex: 1, alignItems: "center", gap: 6 },
+  promiseDivider: { borderLeftWidth: 1, borderLeftColor: C.divider },
+  promiseLabel: { color: C.muted, fontSize: 12.5, marginTop: 2 },
+  promiseValue: { color: C.text, fontSize: 18, fontWeight: "800", letterSpacing: -0.4 },
+
+  steps: {
+    marginTop: 14,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  step: { flexDirection: "row", gap: 14, alignItems: "center", paddingVertical: 14 },
+  stepDivider: { borderTopWidth: 1, borderTopColor: C.divider },
+  stepIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: C.limeSoft },
+  stepTitle: { color: C.text, fontSize: 15, fontWeight: "700", letterSpacing: -0.2 },
+  stepText: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 2 },
+  footer: { textAlign: "center", fontSize: 12, color: C.muted, marginTop: 18 },
+}));

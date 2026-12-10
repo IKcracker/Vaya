@@ -1,25 +1,39 @@
 import { useTravelMode } from "@/providers/travel-mode-provider";
-import { ActivityIndicator, View } from "react-native";
-import { NativeTabs } from "expo-router/unstable-native-tabs";
+import { ActivityIndicator, Platform, View } from "react-native";
+import { NativeTabs } from "expo-router/native-tabs";
 import { Design } from "@/constants/design";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+
+const C = Design.color;
+// iOS 26+ draws its own glass tab bar and ignores backgroundColor, so the bar
+// can only be ink (with lime accents) on older iOS and on Android. It is
+// ink for drivers and in dark mode, and white for passengers in light mode.
+const systemGlass =
+  Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 26;
 
 export default function AppTabs() {
   const { mode, loading } = useTravelMode();
+  const scheme = useColorScheme();
   if (loading)
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color="#1765F3" />
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.background }}>
+        <ActivityIndicator color={C.primary} />
       </View>
     );
   const driving = mode === "driver";
+  const dark = !systemGlass && (driving || scheme === "dark");
+  // On the ink bar the selected tab is simply lime; on the white bar (Android) it sits on a soft lime pill.
+  const selectedIcon = dark ? C.lime : C.ink;
   return (
     <NativeTabs
-      backgroundColor={driving ? Design.color.navy : "#FFFFFF"}
-      indicatorColor={Design.color.primarySoft}
-      tintColor={driving ? "#FFFFFF" : Design.color.primary}
+      backgroundColor={dark ? C.ink : C.surface}
+      indicatorColor={dark ? "transparent" : C.limeSoft}
+      rippleColor="rgba(212, 255, 58, 0.28)"
+      tintColor={dark ? C.lime : C.ink}
+      iconColor={{ default: dark ? C.onInkMuted : C.muted, selected: selectedIcon }}
       labelStyle={{
-        default: { color: driving ? "#A5B8D9" : "#64748B" },
-        selected: { color: driving ? "#FFFFFF" : "#1765F3", fontWeight: "700" },
+        default: { color: dark ? C.onInkMuted : C.muted },
+        selected: { color: dark ? C.lime : C.ink, fontWeight: "700" },
       }}
     >
       <NativeTabs.Trigger name="index">
