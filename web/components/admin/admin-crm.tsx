@@ -4,8 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
   BadgeCheck,
   Bell,
+  Check,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   CreditCard,
@@ -15,6 +18,7 @@ import {
   MoreHorizontal,
   Plus,
   RefreshCw,
+  RotateCcw,
   Route,
   Search,
   ShieldAlert,
@@ -355,35 +359,103 @@ const safetyCases = [
   },
 ];
 
+// Badge colour for a status/priority label (Volt mapping: done → success, waiting → warning,
+// failed/urgent → destructive, live/scheduled/active → lime-soft, full → ink, rest → neutral).
 function statusVariant(value: string) {
   const lower = value.toLowerCase();
-  if (
-    lower.includes("ready") ||
-    lower.includes("active") ||
-    lower.includes("confirmed") ||
-    lower.includes("settled") ||
-    lower.includes("schedule") ||
-    lower.includes("approved")
-  ) {
-    return "success" as const;
+  const has = (...words: string[]) => words.some((word) => lower.includes(word));
+  if (has("reject", "cancel", "refund", "suspend", "fail", "declin", "unpaid", "high", "open")) {
+    return "destructive" as const;
   }
-  if (
-    lower.includes("pending") ||
-    lower.includes("waiting") ||
-    lower.includes("boarding") ||
-    lower.includes("review")
-  ) {
+  if (has("pending", "waiting", "awaiting", "boarding", "review", "needs", "medium")) {
     return "warning" as const;
   }
-  if (lower.includes("high") || lower.includes("open") || lower.includes("needs") || lower.includes("reject")) {
-    return "destructive" as const;
+  if (has("approved", "settled", "completed", "confirmed", "paid", "ready", "resolved")) {
+    return "success" as const;
+  }
+  if (has("full")) {
+    return "ink" as const;
+  }
+  if (has("active", "schedule", "live", "investigat")) {
+    return "default" as const;
   }
   return "secondary" as const;
 }
 
+function initialsOf(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+function Avatar({ initials, className = "" }: { initials: string; className?: string }) {
+  return (
+    <div
+      aria-hidden
+      className={`grid size-9 shrink-0 place-items-center rounded-full bg-lime-soft text-[11px] font-extrabold tracking-[-.02em] text-olive-dark ${className}`}>
+      {initials}
+    </div>
+  );
+}
+
+// "Johannesburg → Durban" drawn as the app's mini route: lime dot, dashed line, ink dot.
+function RouteLabel({ route }: { route: string }) {
+  const parts = route.split("→").map((part) => part.trim());
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return <>{route}</>;
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-lime inset-ring-1 inset-ring-mark" />
+      {parts[0]}
+      <span aria-hidden className="mx-0.5 h-[1.5px] w-4 shrink-0 bg-[repeating-linear-gradient(90deg,var(--color-mark)_0_3px,transparent_3px_6px)]" />
+      <span className="sr-only">→</span>
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-ink" />
+      {parts[1]}
+    </span>
+  );
+}
+
+// "VY-1041 · Pretoria → Polokwane" → the mini route with the trip id underneath.
+function CaseTrip({ trip }: { trip: string }) {
+  const [id, ...rest] = trip.split(" · ");
+  if (!rest.length) return <RouteLabel route={trip} />;
+  return (
+    <>
+      <RouteLabel route={rest.join(" · ")} />
+      <div className="mt-1 pl-3.5 text-xs font-semibold text-faint tabular">{id}</div>
+    </>
+  );
+}
+
+// "3 / 4" → the count plus a small lime progress bar.
+function OccupancyMeter({ value }: { value: string }) {
+  const match = value.match(/(\d+)\s*\/\s*(\d+)/);
+  const booked = match ? Number(match[1]) : 0;
+  const seats = match ? Number(match[2]) : 0;
+  const percent = seats ? Math.min(100, Math.round((booked / seats) * 100)) : 0;
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="min-w-9 font-bold text-body tabular">{value}</span>
+      {match ? (
+        <span aria-hidden className="h-2 w-16 overflow-hidden rounded-full bg-field">
+          <span
+            className="block h-full rounded-full bg-lime inset-ring-1 inset-ring-mark"
+            style={{ width: `${Math.max(percent, booked ? 12 : 0)}%` }}
+          />
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+const linkClass =
+  "font-bold text-body underline-offset-4 transition-colors duration-200 hover:text-olive hover:underline";
+
 function TableActions({ onClick, label = "View record" }: { onClick: () => void; label?: string }) {
   return (
-    <Button type="button" variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
+    <Button type="button" variant="outline" size="icon-sm" aria-label={label} onClick={onClick}>
       <MoreHorizontal />
     </Button>
   );
@@ -392,9 +464,44 @@ function TableActions({ onClick, label = "View record" }: { onClick: () => void;
 function EmptyState({ label }: { label: string }) {
   return (
     <div className="flex min-h-[240px] flex-col items-center justify-center px-6 text-center">
-      <Search className="size-6 text-[#98A2B3]" />
-      <p className="mt-3 text-sm font-semibold text-[#344054]">No {label} found</p>
-      <p className="mt-1 text-xs text-[#98A2B3]">Try another search term or clear your filters.</p>
+      <div className="grid size-12 place-items-center rounded-2xl bg-field text-faint">
+        <Search className="size-5" />
+      </div>
+      <p className="mt-4 text-sm font-extrabold text-body">No {label} found</p>
+      <p className="mt-1 text-xs text-muted">Try another search term or clear your filters.</p>
+    </div>
+  );
+}
+
+// Field-filled pill track; the selected segment is a white pill with a soft shadow.
+function SegmentedControl({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: string[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="-mx-5 overflow-x-auto px-5 py-0.5 [scrollbar-width:none] lg:mx-0 lg:px-0">
+      <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-full bg-field p-1">
+        {options.map((option) => {
+          const selected = option === value;
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onChange(option)}
+              className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 transition-[background-color,color,box-shadow] duration-200 ${selected ? "bg-surface text-body shadow-[0_1px_3px_rgba(11,11,12,.12),0_0_0_1px_rgba(11,11,12,.04)]" : "text-muted hover:text-body"}`}>
+              <span className={`text-[12.5px] leading-none ${selected ? "font-extrabold" : "font-bold"}`}>{option}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -713,101 +820,119 @@ export function AdminCrm() {
 
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#101828] lg:grid lg:grid-cols-[252px_minmax(0,1fr)]">
+    <div className="min-h-screen bg-canvas text-body lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
       {mobileOpen ? (
         <button
           type="button"
           aria-label="Close navigation"
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-[#101828]/30 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-40 bg-ink/60 backdrop-blur-[2px] lg:hidden"
         />
       ) : null}
 
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-[#E4E7EC] bg-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
-        <div className="flex h-16 items-center justify-between border-b border-[#EAECF0] px-5">
-          <Link href="/" className="inline-flex items-baseline" aria-label="Vaya home">
-            <span className="text-[22px] font-extrabold tracking-[-1.1px]">vaya</span>
-            <span className="ml-0.5 text-[22px] font-black text-[#1877F2]">.</span>
-            <span className="ml-2 rounded-md bg-[#F2F4F7] px-2 py-1 text-[9px] font-bold uppercase tracking-[.08em] text-[#667085]">
-              Admin
-            </span>
-          </Link>
-          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileOpen(false)} aria-label="Close menu">
-            <X />
-          </Button>
-        </div>
-
-        <div className="px-3 py-4">
-          <div className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[.12em] text-[#98A2B3]">
-            Workspace
+      {/* On desktop this column stays ink below the sticky sidebar. */}
+      <div className="lg:bg-ink">
+        <aside
+          data-surface="ink"
+          className={`fixed inset-y-0 left-0 z-50 flex w-70 flex-col overflow-y-auto bg-ink text-on-ink transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-auto lg:translate-x-0 ${mobileOpen ? "translate-x-0 shadow-[24px_0_60px_rgba(11,11,12,.35)]" : "-translate-x-full"}`}>
+          <div className="flex h-18 shrink-0 items-center justify-between px-5">
+            <Link href="/" className="inline-flex items-center gap-2.5 rounded-xl" aria-label="Vaya home">
+              <span
+                aria-hidden
+                className="grid size-9 place-items-center rounded-xl bg-lime text-[17px] font-black tracking-[-.06em] text-on-lime">
+                v.
+              </span>
+              <span className="text-[21px] font-extrabold tracking-[-.05em] text-on-ink">
+                vaya<span className="text-lime">.</span>
+              </span>
+              <span className="rounded-full bg-ink-raised px-2 py-1 text-[9.5px] font-extrabold uppercase leading-none tracking-[.14em] text-lime">
+                Admin
+              </span>
+            </Link>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-on-ink-muted hover:bg-ink-raised hover:text-on-ink lg:hidden"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close menu">
+              <X />
+            </Button>
           </div>
-          <nav className="space-y-1" aria-label="Admin modules">
-            {modules.map((item) => {
-              const Icon = item.icon;
-              const selected = active === item.key;
-              const liveCount =
-                item.key === "drivers"
-                  ? driverRecords.filter((driver) => !["Approved", "Rejected"].includes(driver.status)).length
-                  : item.key === "safety"
-                    ? safetyRecords.filter((caseItem) => caseItem.status !== "Closed").length
-                    : item.count;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setModule(item.key)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-semibold transition ${selected ? "bg-[#E7F3FF] text-[#1877F2]" : "text-[#475467] hover:bg-[#F5F7FA] hover:text-[#101828]"}`}>
-                  <Icon className="size-4" />
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  {liveCount ? (
-                    <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${selected ? "bg-white text-[#1877F2]" : "bg-[#F2F4F7] text-[#667085]"}`}>
-                      {liveCount}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
 
-        <Separator className="mx-5 w-auto" />
+          <div className="px-3 pb-4 pt-3">
+            <div className="mb-3 px-3 text-[10.5px] font-extrabold uppercase tracking-[.14em] text-on-ink-muted">
+              Workspace
+            </div>
+            <nav className="space-y-1" aria-label="Admin modules">
+              {modules.map((item) => {
+                const Icon = item.icon;
+                const selected = active === item.key;
+                const liveCount =
+                  item.key === "drivers"
+                    ? driverRecords.filter((driver) => !["Approved", "Rejected"].includes(driver.status)).length
+                    : item.key === "safety"
+                      ? safetyRecords.filter((caseItem) => caseItem.status !== "Closed").length
+                      : item.count;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    aria-current={selected ? "page" : undefined}
+                    onClick={() => setModule(item.key)}
+                    className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-left transition-colors duration-200 ${selected ? "bg-lime text-on-lime" : "text-on-ink-muted hover:bg-ink-raised hover:text-on-ink"}`}>
+                    <Icon className="size-4.5 shrink-0" />
+                    <span className={`min-w-0 flex-1 truncate text-[13.5px] leading-5 ${selected ? "font-bold" : "font-semibold"}`}>{item.label}</span>
+                    {liveCount ? (
+                      <span
+                        className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-[10.5px] font-extrabold tabular ${selected ? "bg-ink text-lime" : "bg-ink-raised text-on-ink"}`}>
+                        {liveCount}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
 
-        <div className="mt-auto p-4">
-          <Card className="border-[#D1E9FF] bg-[#F5F9FF] shadow-none">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#344054]">
-                <span className={`h-2 w-2 rounded-full ${backendMode === "live" ? "bg-[#12B76A]" : backendMode === "loading" ? "bg-[#F79009]" : "bg-[#98A2B3]"}`} />
+          <Separator className="mx-6 w-auto bg-ink-line" />
+
+          <div className="mt-auto space-y-3 p-4">
+            <div className="rounded-2xl bg-ink-card p-4 inset-ring-1 inset-ring-ink-line">
+              <div className="flex items-center gap-2 text-xs font-bold text-on-ink">
+                <span
+                  aria-hidden
+                  className={`size-2 rounded-full ${backendMode === "live" ? "bg-lime shadow-[0_0_0_3px_rgba(212,255,58,.18)]" : backendMode === "loading" ? "bg-[#FFC266]" : "bg-on-ink-muted"}`}
+                />
                 {backendMode === "live" ? "Neon database live" : backendMode === "loading" ? "Connecting to backend" : "Preview mode"}
               </div>
-              <p className="mt-2 text-[11px] leading-5 text-[#667085]">
+              <p className="mt-2 text-[11px] leading-5 text-on-ink-muted">
                 {backendMode === "live"
                   ? "CRM changes are persisted to Neon Postgres."
                   : backendError ?? "Preview records reset when the page reloads."}
               </p>
-            </CardContent>
-          </Card>
-
-          <div className="mt-4 rounded-lg border border-[#EAECF0] bg-[#F9FAFB] p-2">
-            <div className="flex items-center gap-3 p-2">
-              <div className="grid h-9 w-9 place-items-center rounded-full bg-[#101828] text-[11px] font-bold text-white">
-                VA
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-semibold text-[#101828]">Vaya Administrator</div>
-                <div className="truncate text-[10px] text-[#98A2B3]">Operations team</div>
-              </div>
             </div>
-            <div className="mt-1 border-t border-[#EAECF0] pt-1">
-              <AdminSignOutButton />
+
+            <div className="rounded-2xl bg-ink-card p-1.5 inset-ring-1 inset-ring-ink-line">
+              <div className="flex items-center gap-3 p-2">
+                <div className="grid size-9 place-items-center rounded-full bg-ink-raised text-[11px] font-extrabold text-lime">
+                  VA
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-bold text-on-ink">Vaya Administrator</div>
+                  <div className="truncate text-[11px] text-on-ink-muted">Operations team</div>
+                </div>
+              </div>
+              <div className="mx-2 mt-1 pt-1 shadow-[inset_0_1px_0_var(--color-ink-line)]">
+                <AdminSignOutButton />
+              </div>
             </div>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
 
       <main className="min-w-0">
-        <header className="sticky top-0 z-30 border-b border-[#E4E7EC] bg-white/95 backdrop-blur-xl">
-          <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-xl">
+          <div className="flex h-18 items-center gap-2.5 px-4 sm:gap-3 sm:px-6 lg:px-8">
             <Button
               variant="outline"
               size="icon"
@@ -818,18 +943,25 @@ export function AdminCrm() {
             </Button>
 
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[10px] font-semibold uppercase tracking-[.1em] text-[#98A2B3]">Vaya CRM</div>
-              <div className="truncate text-sm font-semibold text-[#101828]">{current.label}</div>
+              <div className="truncate text-[10.5px] font-extrabold uppercase tracking-[.14em] text-olive">Vaya CRM</div>
+              <div className="truncate text-[15px] font-extrabold tracking-[-.02em] text-body">{current.label}</div>
             </div>
 
-            <div className="hidden w-full max-w-[360px] md:block">
+            <span
+              title={backendError ?? undefined}
+              className={`hidden shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold sm:inline-flex ${backendMode === "live" ? "bg-success-soft text-success" : backendMode === "loading" ? "bg-field text-muted" : "bg-warning-soft text-warning"}`}>
+              <span aria-hidden className="size-1.5 rounded-full bg-current" />
+              {backendMode === "live" ? "Live data" : backendMode === "loading" ? "Connecting" : "Preview mode"}
+            </span>
+
+            <div className="hidden w-full max-w-90 md:block">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#98A2B3]" />
+                <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-faint" />
                 <Input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={active === "overview" ? "Search CRM..." : `Search ${current.label.toLowerCase()}...`}
-                  className="pl-9"
+                  className="rounded-full pl-10 pr-4"
                 />
               </div>
             </div>
@@ -839,19 +971,19 @@ export function AdminCrm() {
             </Button>
             <Button variant="outline" size="icon" className="relative" aria-label="Notifications">
               <Bell />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-[#F04438]" />
+              <span aria-hidden className="absolute right-2 top-2 size-2.5 rounded-full bg-lime ring-2 ring-surface inset-ring-1 inset-ring-mark" />
             </Button>
           </div>
 
-          <div className="border-t border-[#F2F4F7] px-4 py-3 md:hidden sm:px-6">
+          <div className="px-4 pb-3 sm:px-6 md:hidden">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#98A2B3]" />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search current module..." className="pl-9" />
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-faint" />
+              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search current module..." className="rounded-full pl-10 pr-4" />
             </div>
           </div>
         </header>
 
-        <div className="p-4 sm:p-6 lg:p-8">
+        <div className="mx-auto w-full max-w-330 p-4 sm:p-6 lg:p-8">
           {active === "overview" ? (
             <Overview driverRows={driverRecords} tripRows={tripRecords} safetyRows={safetyRecords} activityLog={activityLog} onOpenDrivers={() => setModule("drivers")} onOpenSafety={() => setModule("safety")} onReviewDriver={openDriverReview} />
           ) : null}
@@ -889,13 +1021,13 @@ function PageHeading({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <div className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#1877F2]">{eyebrow}</div>
-        <h1 className="mt-2 text-2xl font-bold tracking-[-.035em] text-[#101828] sm:text-[28px]">{title}</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#667085]">{description}</p>
+    <div className="mb-6 flex flex-col gap-5 sm:mb-7 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <div className="eyebrow text-olive">Admin · {eyebrow}</div>
+        <h1 className="mt-2.5 text-[30px] font-extrabold leading-[1.05] tracking-[-.035em] text-body sm:text-[34px]">{title}</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{description}</p>
       </div>
-      {action}
+      {action ? <div className="flex shrink-0 flex-wrap gap-2">{action}</div> : null}
     </div>
   );
 }
@@ -924,49 +1056,116 @@ function Overview({
     { ...stats[3], value: String(safetyRows.filter((item) => item.status !== "Closed").length), note: `${safetyRows.filter((item) => item.priority === "High").length} high priority` },
   ];
 
+  const [pendingStat, tripsStat, seatsStat, safetyStat] = overviewStats;
+  // Seats filled per departure, for the hero's bar chart.
+  const departures = tripRows.slice(0, 8).map((trip) => {
+    const match = trip.occupancy.match(/(\d+)\s*\/\s*(\d+)/);
+    const booked = match ? Number(match[1]) : 0;
+    const seats = match ? Number(match[2]) : 0;
+    return {
+      id: trip.id,
+      time: trip.departure,
+      label: `${trip.route} · ${trip.departure} · ${trip.occupancy}`,
+      percent: seats ? Math.min(100, (booked / seats) * 100) : 0,
+    };
+  });
+
   return (
     <>
       <PageHeading
         eyebrow="Operations overview"
         title="Today’s network"
         description="Monitor driver readiness, active trips, bookings and safety issues from one operational view."
-        action={
-          <Button onClick={onOpenDrivers} className="h-9 bg-[#1877F2] px-4 hover:bg-[#166FE5]">
-            Review drivers
-            <ChevronRight />
-          </Button>
-        }
       />
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {overviewStats.map((stat) => {
-          const Icon = stat.icon;
-          return (
-            <Card key={stat.label} className="shadow-none">
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="grid h-9 w-9 place-items-center rounded-lg bg-[#F2F4F7] text-[#475467]">
-                    <Icon className="size-4" />
+      <section className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+        <div className="bg-volt relative overflow-hidden rounded-[28px] p-6 text-on-lime shadow-[0_24px_60px_-32px_rgba(103,145,0,.7)] sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="eyebrow inline-flex items-center gap-2 rounded-full bg-on-lime/10 px-3 py-1.5">
+              <span aria-hidden className="size-1.5 rounded-full bg-on-lime" />
+              Network · Today
+            </span>
+            <span className="text-xs font-bold text-on-lime/70">{tripsStat.note}</span>
+          </div>
+
+          <div className="mt-6 grid gap-7 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end">
+            <div>
+              <div className="font-display tabular text-[104px] sm:text-[128px]">{tripsStat.value}</div>
+              <div className="mt-3 text-base font-extrabold tracking-[-.02em]">{tripsStat.label}</div>
+              <span className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1 text-[11px] font-bold text-lime">
+                <CircleCheck className="size-3.5" />
+                {tripsStat.change}
+              </span>
+            </div>
+
+            {departures.length ? (
+              <div className="min-w-0">
+                <div className="text-[11px] font-extrabold uppercase tracking-[.12em] text-on-lime/70 sm:text-right">
+                  Seats filled per departure
+                </div>
+                <div className="mt-3 flex h-36 items-stretch gap-2 sm:justify-end sm:gap-2.5">
+                  {departures.map((item) => (
+                    <div key={item.id} title={item.label} className="flex w-full max-w-12 flex-col items-center gap-2">
+                      <div className="relative w-full flex-1 overflow-hidden rounded-xl bg-on-lime/10">
+                        <div
+                          className="absolute inset-x-0 bottom-0 rounded-xl bg-on-lime"
+                          style={{ height: `${Math.max(item.percent, 6)}%` }}
+                        />
+                      </div>
+                      <span className="text-[10.5px] font-bold tabular text-on-lime/70">{item.time}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="mt-7 flex flex-col gap-4 pt-5 shadow-[inset_0_1px_0_rgba(11,11,12,.14)] sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+              <span className="text-[28px] font-extrabold leading-none tracking-[-.04em] tabular">{seatsStat.value}</span>
+              <span className="text-sm font-extrabold">{seatsStat.label}</span>
+              <span className="rounded-full bg-on-lime/10 px-2.5 py-1 text-[11px] font-bold">{seatsStat.change}</span>
+              <span className="w-full text-xs font-semibold text-on-lime/70">{seatsStat.note}</span>
+            </div>
+            <Button variant="secondary" size="lg" onClick={onOpenDrivers} className="self-start pr-1.5 sm:self-auto">
+              Review drivers
+              <span aria-hidden className="grid size-8 place-items-center rounded-full bg-lime text-on-lime">
+                <ArrowRight />
+              </span>
+            </Button>
+          </div>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1">
+          {[pendingStat, safetyStat].map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <Card key={stat.label} className="flex flex-col p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="grid size-11 place-items-center rounded-2xl bg-lime-soft text-olive">
+                    <Icon className="size-5" />
                   </div>
                   <Badge variant={stat.tone}>{stat.change}</Badge>
                 </div>
-                <div className="mt-5 text-[11px] font-semibold text-[#667085]">{stat.label}</div>
-                <div className="mt-1 text-3xl font-bold tracking-[-.04em] text-[#101828]">{stat.value}</div>
-                <div className="mt-2 text-[11px] text-[#98A2B3]">{stat.note}</div>
-              </CardContent>
-            </Card>
-          );
-        })}
+                <div className="mt-auto pt-6">
+                  <div className="text-[34px] font-extrabold leading-none tracking-[-.04em] text-body tabular">{stat.value}</div>
+                  <div className="mt-2 text-[13px] font-bold text-body">{stat.label}</div>
+                  <div className="mt-0.5 text-xs text-muted">{stat.note}</div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
       </section>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.45fr_.85fr]">
-        <Card className="overflow-hidden shadow-none">
-          <CardHeader className="flex-row items-start justify-between gap-4 border-b border-[#EAECF0]">
-            <div>
+      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+        <Card className="overflow-hidden">
+          <CardHeader className="flex-row items-start justify-between gap-4 border-b border-divider">
+            <div className="space-y-1">
               <CardTitle>Driver verification queue</CardTitle>
               <CardDescription>Applications requiring operational review.</CardDescription>
             </div>
-            <Button variant="ghost" size="sm" onClick={onOpenDrivers}>View all</Button>
+            <Button variant="outline" size="sm" onClick={onOpenDrivers}>View all</Button>
           </CardHeader>
           <Table>
             <TableHeader>
@@ -982,14 +1181,14 @@ function Overview({
                 <TableRow key={driver.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      <div className="grid h-9 w-9 place-items-center rounded-full bg-[#E7F3FF] text-[10px] font-bold text-[#1877F2]">{driver.initials}</div>
-                      <div>
-                        <div className="font-semibold text-[#101828]">{driver.name}</div>
-                        <div className="mt-0.5 text-[11px] text-[#98A2B3]">{driver.vehicle}</div>
+                      <Avatar initials={driver.initials} />
+                      <div className="min-w-0">
+                        <div className="whitespace-nowrap font-bold text-body">{driver.name}</div>
+                        <div className="mt-0.5 whitespace-nowrap text-xs text-muted">{driver.vehicle}</div>
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell>{driver.checks}</TableCell>
+                  <TableCell className="whitespace-nowrap">{driver.checks}</TableCell>
                   <TableCell><Badge variant={statusVariant(driver.status)}>{driver.status}</Badge></TableCell>
                   <TableCell className="text-right"><TableActions onClick={() => onReviewDriver(driver)} label={`Review ${driver.name}`} /></TableCell>
                 </TableRow>
@@ -998,74 +1197,91 @@ function Overview({
           </Table>
         </Card>
 
-        <Card className="shadow-none">
-          <CardHeader className="border-b border-[#EAECF0]">
+        <Card>
+          <CardHeader className="gap-1 border-b border-divider">
             <CardTitle>Operations attention</CardTitle>
             <CardDescription>Items that should be handled first.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3 pt-5">
-            <button type="button" onClick={onOpenSafety} className="flex w-full items-start gap-3 rounded-lg border border-[#FECACA] bg-[#FFF8F7] p-4 text-left transition hover:bg-[#FFF3F1]">
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#FEE4E2] text-[#D92D20]">
-                <AlertTriangle className="size-4" />
+          <CardContent className="space-y-2.5 pt-4">
+            <button
+              type="button"
+              onClick={onOpenSafety}
+              className="group flex w-full items-center gap-3.5 rounded-2xl bg-surface p-3.5 text-left inset-ring-1 inset-ring-line transition-[background-color,box-shadow] duration-200 hover:bg-canvas hover:inset-ring-[#CFD1C8]">
+              <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-danger-soft text-danger">
+                <AlertTriangle className="size-4.5" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[#101828]">1 high-priority safety case</div>
-                <div className="mt-1 text-[11px] leading-5 text-[#667085]">Unsafe driving report waiting for assignment.</div>
+                <div className="text-[13px] font-bold text-body">1 high-priority safety case</div>
+                <div className="mt-0.5 text-xs leading-5 text-muted">Unsafe driving report waiting for assignment.</div>
               </div>
-              <ChevronRight className="mt-1 size-4 text-[#98A2B3]" />
+              <ChevronRight className="size-4 shrink-0 text-faint transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
 
-            <button type="button" onClick={onOpenDrivers} className="flex w-full items-start gap-3 rounded-lg border border-[#FEDF89] bg-[#FFFCF5] p-4 text-left transition hover:bg-[#FFFAEB]">
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#FEF0C7] text-[#B54708]">
-                <UserCheck className="size-4" />
+            <button
+              type="button"
+              onClick={onOpenDrivers}
+              className="group flex w-full items-center gap-3.5 rounded-2xl bg-surface p-3.5 text-left inset-ring-1 inset-ring-line transition-[background-color,box-shadow] duration-200 hover:bg-canvas hover:inset-ring-[#CFD1C8]">
+              <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-warning-soft text-warning">
+                <UserCheck className="size-4.5" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[#101828]">5 drivers ready to approve</div>
-                <div className="mt-1 text-[11px] leading-5 text-[#667085]">All required checks are complete.</div>
+                <div className="text-[13px] font-bold text-body">5 drivers ready to approve</div>
+                <div className="mt-0.5 text-xs leading-5 text-muted">All required checks are complete.</div>
               </div>
-              <ChevronRight className="mt-1 size-4 text-[#98A2B3]" />
+              <ChevronRight className="size-4 shrink-0 text-faint transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
 
-            <div className="flex items-start gap-3 rounded-lg border border-[#D1E9FF] bg-[#F5F9FF] p-4">
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#E7F3FF] text-[#1877F2]">
-                <CircleCheck className="size-4" />
+            <div className="flex items-center gap-3.5 rounded-2xl bg-lime-soft/60 p-3.5">
+              <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-lime-soft text-olive">
+                <CircleCheck className="size-4.5" />
               </div>
-              <div>
-                <div className="text-xs font-semibold text-[#101828]">38 trips on schedule</div>
-                <div className="mt-1 text-[11px] leading-5 text-[#667085]">No network-level trip disruption detected.</div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-bold text-body">38 trips on schedule</div>
+                <div className="mt-0.5 text-xs leading-5 text-muted">No network-level trip disruption detected.</div>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <Card className="mt-6 overflow-hidden shadow-none">
-        <CardHeader className="flex-row items-start justify-between gap-4 border-b border-[#EAECF0]">
-          <div>
+      <Card className="mt-5 overflow-hidden">
+        <CardHeader className="flex-row items-start justify-between gap-4 border-b border-divider">
+          <div className="space-y-1">
             <CardTitle>Active trip board</CardTitle>
             <CardDescription>Current and upcoming departures across the network.</CardDescription>
           </div>
-          <Badge variant="success">Live</Badge>
+          <Badge variant="default" className="gap-1.5">
+            <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-mark" />
+            Live
+          </Badge>
         </CardHeader>
         <TripsTable rows={tripRows} />
       </Card>
 
-      <Card className="mt-6 shadow-none">
-        <CardHeader className="border-b border-[#EAECF0]">
+      <Card className="mt-5">
+        <CardHeader className="gap-1 border-b border-divider">
           <CardTitle>Recent CRM activity</CardTitle>
           <CardDescription>Actions completed in this admin session.</CardDescription>
         </CardHeader>
-        <CardContent className="divide-y divide-[#EAECF0] p-0">
-          {activityLog.map((item) => (
-            <div key={item.id} className="flex items-start gap-3 px-5 py-4">
-              <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#1877F2]" />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[#101828]">{item.title}</div>
-                <div className="mt-1 text-[11px] text-[#667085]">{item.detail}</div>
-              </div>
-              <div className="shrink-0 text-[10px] text-[#98A2B3]">{item.time}</div>
-            </div>
-          ))}
+        <CardContent className="p-0">
+          <ol className="px-5 py-2">
+            {activityLog.map((item, index) => (
+              <li key={item.id} className="relative flex items-start gap-4 py-3.5">
+                {index < activityLog.length - 1 ? (
+                  <span aria-hidden className="absolute -bottom-1 left-[5px] top-[30px] w-px bg-line" />
+                ) : null}
+                <span
+                  aria-hidden
+                  className={`relative mt-1 size-[11px] shrink-0 rounded-full inset-ring-2 inset-ring-mark ${index === 0 ? "bg-lime" : "bg-surface"}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-bold text-body">{item.title}</div>
+                  <div className="mt-0.5 text-xs text-muted">{item.detail}</div>
+                </div>
+                <div className="shrink-0 text-[11px] font-semibold text-faint">{item.time}</div>
+              </li>
+            ))}
+          </ol>
         </CardContent>
       </Card>
     </>
@@ -1109,30 +1325,24 @@ function DriversView({ rows, onReview }: { rows: typeof drivers; onReview: (driv
         title="Driver verification"
         description="Manage driver profiles, verification, vehicle information, status and operational history."
         action={
-          <div className="flex gap-2">
-            <Button variant="outline" className="h-9" onClick={exportDrivers}><Download /> Export</Button>
-            <Button className="h-9 bg-[#1877F2] hover:bg-[#166FE5]" disabled={!nextReview} onClick={() => nextReview && onReview(nextReview)}><UserCheck /> Review next</Button>
-          </div>
+          <>
+            <Button variant="outline" onClick={exportDrivers}><Download /> Export</Button>
+            <Button disabled={!nextReview} onClick={() => nextReview && onReview(nextReview)}><UserCheck /> Review next</Button>
+          </>
         }
       />
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader className="gap-4 border-b border-[#EAECF0] sm:flex-row sm:items-center sm:justify-between">
-          <div>
+      <Card className="overflow-hidden">
+        <CardHeader className="gap-4 border-b border-divider lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1">
             <CardTitle>Driver directory</CardTitle>
             <CardDescription>{visibleRows.length} of {rows.length} active driver records shown</CardDescription>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {["All", "Review", "Ready", "Needs info", "Approved", "Rejected", "Suspended"].map((status) => (
-              <Button
-                key={status}
-                type="button"
-                variant={statusFilter === status ? "secondary" : "outline"}
-                size="sm"
-                onClick={() => setStatusFilter(status)}>
-                {status}
-              </Button>
-            ))}
-          </div>
+          <SegmentedControl
+            label="Filter drivers by status"
+            options={["All", "Review", "Ready", "Needs info", "Approved", "Rejected", "Suspended"]}
+            value={statusFilter}
+            onChange={setStatusFilter}
+          />
         </CardHeader>
         {visibleRows.length ? (
           <Table>
@@ -1151,16 +1361,16 @@ function DriversView({ rows, onReview }: { rows: typeof drivers; onReview: (driv
                 <TableRow key={driver.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      <div className="grid h-9 w-9 place-items-center rounded-full bg-[#E7F3FF] text-[10px] font-bold text-[#1877F2]">{driver.initials}</div>
-                      <div>
-                        <Link href={`/admin/drivers/${driver.id}`} className="font-semibold text-[#101828] transition hover:text-[#1877F2] hover:underline hover:underline-offset-4">{driver.name}</Link>
-                        <div className="mt-0.5 text-[11px] text-[#98A2B3]">{driver.location}</div>
+                      <Avatar initials={driver.initials} />
+                      <div className="min-w-0">
+                        <Link href={`/admin/drivers/${driver.id}`} className={`whitespace-nowrap ${linkClass}`}>{driver.name}</Link>
+                        <div className="mt-0.5 whitespace-nowrap text-xs text-muted">{driver.location}</div>
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell>{driver.vehicle}</TableCell>
-                  <TableCell>{driver.checks}</TableCell>
-                  <TableCell>{driver.submitted}</TableCell>
+                  <TableCell className="whitespace-nowrap text-body">{driver.vehicle}</TableCell>
+                  <TableCell className="whitespace-nowrap">{driver.checks}</TableCell>
+                  <TableCell className="whitespace-nowrap">{driver.submitted}</TableCell>
                   <TableCell><Badge variant={statusVariant(driver.status)}>{driver.status}</Badge></TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
@@ -1185,15 +1395,14 @@ function TripsView({ rows, onCreate }: { rows: typeof trips; onCreate: () => voi
         eyebrow="Network operations"
         title="Trips"
         description="Manage scheduled journeys, occupancy, departure readiness and route status."
-        action={<Button className="h-9 bg-[#1877F2] hover:bg-[#166FE5]" onClick={onCreate}><Plus /> Create trip</Button>}
+        action={<Button onClick={onCreate}><Plus /> Create trip</Button>}
       />
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader className="flex-row items-center justify-between border-b border-[#EAECF0]">
-          <div>
+      <Card className="overflow-hidden">
+        <CardHeader className="flex-row items-center justify-between border-b border-divider">
+          <div className="space-y-1">
             <CardTitle>Trip board</CardTitle>
             <CardDescription>{rows.length} trips shown</CardDescription>
           </div>
-          
         </CardHeader>
         {rows.length ? <TripsTable rows={rows} /> : <EmptyState label="trips" />}
       </Card>
@@ -1219,13 +1428,13 @@ function TripsTable({ rows }: { rows: typeof trips }) {
         {rows.map((trip) => (
           <TableRow key={trip.id}>
             <TableCell>
-              <Link href={`/admin/trips/${trip.id}`} className="font-semibold text-[#101828] transition hover:text-[#1877F2] hover:underline hover:underline-offset-4">{trip.route}</Link>
-              <div className="mt-0.5 text-[11px] text-[#98A2B3]">{trip.id}</div>
+              <Link href={`/admin/trips/${trip.id}`} className={linkClass}><RouteLabel route={trip.route} /></Link>
+              <div className="mt-1 pl-3.5 text-xs font-semibold text-faint tabular">{trip.id}</div>
             </TableCell>
-            <TableCell>{trip.driver}</TableCell>
-            <TableCell>{trip.date} · {trip.departure}</TableCell>
-            <TableCell>{trip.occupancy}</TableCell>
-            <TableCell className="font-semibold text-[#101828]">{trip.fare}</TableCell>
+            <TableCell className="whitespace-nowrap text-body">{trip.driver}</TableCell>
+            <TableCell className="whitespace-nowrap tabular">{trip.date} · <span className="font-bold text-body">{trip.departure}</span></TableCell>
+            <TableCell><OccupancyMeter value={trip.occupancy} /></TableCell>
+            <TableCell className="font-bold text-body tabular">{trip.fare}</TableCell>
             <TableCell><Badge variant={statusVariant(trip.status)}>{trip.status}</Badge></TableCell>
             <TableCell className="text-right"><Button variant="outline" size="sm" render={<Link href={`/admin/trips/${trip.id}`} />}>View trip</Button></TableCell>
           </TableRow>
@@ -1268,10 +1477,10 @@ function BookingsView({ rows }: { rows: typeof bookings }) {
         eyebrow="Customer operations"
         title="Bookings"
         description="Track seat reservations, passenger payment state and booking fulfilment."
-        action={<Button variant="outline" className="h-9" onClick={exportBookings}><Download /> Export bookings</Button>}
+        action={<Button variant="outline" onClick={exportBookings}><Download /> Export bookings</Button>}
       />
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader className="border-b border-[#EAECF0]">
+      <Card className="overflow-hidden">
+        <CardHeader className="gap-1 border-b border-divider">
           <CardTitle>Booking ledger</CardTitle>
           <CardDescription>{rows.length} bookings shown</CardDescription>
         </CardHeader>
@@ -1292,11 +1501,16 @@ function BookingsView({ rows }: { rows: typeof bookings }) {
             <TableBody>
               {rows.map((booking) => (
                 <TableRow key={booking.id}>
-                  <TableCell><Link href={`/admin/bookings/${booking.id}`} className="font-semibold text-[#101828] transition hover:text-[#1877F2] hover:underline hover:underline-offset-4">{booking.id}</Link></TableCell>
-                  <TableCell>{booking.passenger}</TableCell>
-                  <TableCell>{booking.trip}</TableCell>
-                  <TableCell>{booking.seat}</TableCell>
-                  <TableCell className="font-semibold text-[#101828]">{booking.amount}</TableCell>
+                  <TableCell><Link href={`/admin/bookings/${booking.id}`} className={`whitespace-nowrap tabular ${linkClass}`}>{booking.id}</Link></TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2.5">
+                      <Avatar initials={initialsOf(booking.passenger)} className="size-8 text-[10px]" />
+                      <span className="whitespace-nowrap font-semibold text-body">{booking.passenger}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-body"><RouteLabel route={booking.trip} /></TableCell>
+                  <TableCell className="whitespace-nowrap">{booking.seat}</TableCell>
+                  <TableCell className="font-bold text-body tabular">{booking.amount}</TableCell>
                   <TableCell><Badge variant={statusVariant(booking.payment)}>{booking.payment}</Badge></TableCell>
                   <TableCell><Badge variant={statusVariant(booking.status)}>{booking.status}</Badge></TableCell>
                   <TableCell className="text-right"><Button variant="outline" size="sm" render={<Link href={`/admin/bookings/${booking.id}`} />}>View booking</Button></TableCell>
@@ -1317,10 +1531,10 @@ function PassengersView({ rows, onAdd }: { rows: typeof passengers; onAdd: () =>
         eyebrow="Customer records"
         title="Passengers"
         description="View passenger accounts, travel activity and account status."
-        action={<Button className="h-9 bg-[#1877F2] hover:bg-[#166FE5]" onClick={onAdd}><Plus /> Add passenger</Button>}
+        action={<Button onClick={onAdd}><Plus /> Add passenger</Button>}
       />
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader className="border-b border-[#EAECF0]">
+      <Card className="overflow-hidden">
+        <CardHeader className="gap-1 border-b border-divider">
           <CardTitle>Passenger directory</CardTitle>
           <CardDescription>{rows.length} passenger records shown</CardDescription>
         </CardHeader>
@@ -1340,12 +1554,17 @@ function PassengersView({ rows, onAdd }: { rows: typeof passengers; onAdd: () =>
               {rows.map((passenger) => (
                 <TableRow key={passenger.contact}>
                   <TableCell>
-                    <Link href={`/admin/passengers/${passenger.id}`} className="font-semibold text-[#101828] transition hover:text-[#1877F2] hover:underline hover:underline-offset-4">{passenger.name}</Link>
-                    <div className="mt-0.5 text-[11px] text-[#98A2B3]">{passenger.contact}</div>
+                    <div className="flex items-center gap-3">
+                      <Avatar initials={initialsOf(passenger.name)} />
+                      <div className="min-w-0">
+                        <Link href={`/admin/passengers/${passenger.id}`} className={`whitespace-nowrap ${linkClass}`}>{passenger.name}</Link>
+                        <div className="mt-0.5 whitespace-nowrap text-xs text-muted">{passenger.contact}</div>
+                      </div>
+                    </div>
                   </TableCell>
-                  <TableCell>{passenger.city}</TableCell>
-                  <TableCell>{passenger.trips}</TableCell>
-                  <TableCell>{passenger.joined}</TableCell>
+                  <TableCell className="whitespace-nowrap text-body">{passenger.city}</TableCell>
+                  <TableCell className="font-bold text-body tabular">{passenger.trips}</TableCell>
+                  <TableCell className="whitespace-nowrap">{passenger.joined}</TableCell>
                   <TableCell><Badge variant={statusVariant(passenger.status)}>{passenger.status}</Badge></TableCell>
                   <TableCell className="text-right"><Button variant="outline" size="sm" render={<Link href={`/admin/passengers/${passenger.id}`} />}>View passenger</Button></TableCell>
                 </TableRow>
@@ -1414,15 +1633,38 @@ function PaymentsView({ rows }: { rows: typeof payments }) {
         eyebrow="Finance operations"
         title="Payments"
         description="Monitor booking collections, settlement status and payment references."
-        action={<Button variant="outline" className="h-9" onClick={exportPayments}><Download /> Export payments</Button>}
+        action={<Button variant="outline" onClick={exportPayments}><Download /> Export payments</Button>}
       />
-      <section className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Card className="shadow-none"><CardContent className="p-5"><div className="text-[11px] font-semibold text-[#667085]">Settled payments</div><div className="mt-2 text-2xl font-bold tracking-[-.03em]">{money(settledTotal)}</div><Badge variant="success" className="mt-3">{rows.filter((payment) => payment.status === "Settled").length} settled</Badge></CardContent></Card>
-        <Card className="shadow-none"><CardContent className="p-5"><div className="text-[11px] font-semibold text-[#667085]">Pending</div><div className="mt-2 text-2xl font-bold tracking-[-.03em]">{money(pendingTotal)}</div><Badge variant="warning" className="mt-3">{pendingRows.length} payments</Badge></CardContent></Card>
-        <Card className="shadow-none"><CardContent className="p-5"><div className="text-[11px] font-semibold text-[#667085]">Refunded</div><div className="mt-2 text-2xl font-bold tracking-[-.03em]">{money(refundedTotal)}</div><Badge variant="secondary" className="mt-3">{refundedRows.length} refunds</Badge></CardContent></Card>
+      <section className="mb-5 grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div data-surface="ink" className="col-span-2 flex flex-col rounded-3xl bg-ink p-6 text-on-ink md:col-span-1">
+          <div className="flex items-start justify-between gap-3">
+            <div className="eyebrow text-lime">Settled payments</div>
+            <div className="grid size-10 place-items-center rounded-2xl bg-ink-raised text-lime">
+              <WalletCards className="size-4.5" />
+            </div>
+          </div>
+          <div className="font-display mt-auto pt-5 text-[52px] tabular">{money(settledTotal)}</div>
+          <Badge variant="lime" className="mt-4">{rows.filter((payment) => payment.status === "Settled").length} settled</Badge>
+        </div>
+        {[
+          { label: "Pending", total: pendingTotal, icon: CreditCard, badge: `${pendingRows.length} payments`, tone: "warning" as const },
+          { label: "Refunded", total: refundedTotal, icon: RotateCcw, badge: `${refundedRows.length} refunds`, tone: "secondary" as const },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Card key={item.label} className="p-5 sm:p-6">
+              <div className="grid size-10 place-items-center rounded-2xl bg-lime-soft text-olive">
+                <Icon className="size-4.5" />
+              </div>
+              <div className="mt-5 text-[13px] font-bold text-muted">{item.label}</div>
+              <div className="mt-1.5 text-[26px] font-extrabold leading-none tracking-[-.04em] text-body tabular sm:text-[30px]">{money(item.total)}</div>
+              <Badge variant={item.tone} className="mt-4">{item.badge}</Badge>
+            </Card>
+          );
+        })}
       </section>
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader className="border-b border-[#EAECF0]">
+      <Card className="overflow-hidden">
+        <CardHeader className="gap-1 border-b border-divider">
           <CardTitle>Payment ledger</CardTitle>
           <CardDescription>{rows.length} payments shown</CardDescription>
         </CardHeader>
@@ -1443,12 +1685,16 @@ function PaymentsView({ rows }: { rows: typeof payments }) {
             <TableBody>
               {rows.map((payment) => (
                 <TableRow key={payment.ref}>
-                  <TableCell><Link href={`/admin/payments/${payment.ref}`} className="font-semibold text-[#101828] transition hover:text-[#1877F2] hover:underline hover:underline-offset-4">{payment.ref}</Link></TableCell>
-                  <TableCell>{payment.booking}</TableCell>
-                  <TableCell>{payment.customer}</TableCell>
-                  <TableCell className="font-semibold text-[#101828]">{payment.amount}</TableCell>
-                  <TableCell>{payment.method}</TableCell>
-                  <TableCell>{payment.date}</TableCell>
+                  <TableCell><Link href={`/admin/payments/${payment.ref}`} className={`whitespace-nowrap tabular ${linkClass}`}>{payment.ref}</Link></TableCell>
+                  <TableCell className="whitespace-nowrap tabular">{payment.booking}</TableCell>
+                  <TableCell className="whitespace-nowrap font-semibold text-body">{payment.customer}</TableCell>
+                  <TableCell className="whitespace-nowrap font-bold text-body tabular">{payment.amount}</TableCell>
+                  <TableCell>
+                    <span className="inline-flex whitespace-nowrap rounded-full bg-field px-2.5 py-1 text-xs font-semibold text-body">
+                      {payment.method}
+                    </span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap tabular">{payment.date}</TableCell>
                   <TableCell><Badge variant={statusVariant(payment.status)}>{payment.status}</Badge></TableCell>
                   <TableCell className="text-right"><Button variant="outline" size="sm" render={<Link href={`/admin/payments/${payment.ref}`} />}>View payment</Button></TableCell>
                 </TableRow>
@@ -1468,15 +1714,14 @@ function SafetyView({ rows, onCreate }: { rows: typeof safetyCases; onCreate: ()
         eyebrow="Trust & safety"
         title="Safety & disputes"
         description="Investigate safety reports, booking disputes and refund-related incidents."
-        action={<Button className="h-9 bg-[#1877F2] hover:bg-[#166FE5]" onClick={onCreate}><Plus /> Create case</Button>}
+        action={<Button onClick={onCreate}><Plus /> Create case</Button>}
       />
-      <Card className="overflow-hidden shadow-none">
-        <CardHeader className="flex-row items-center justify-between border-b border-[#EAECF0]">
-          <div>
+      <Card className="overflow-hidden">
+        <CardHeader className="flex-row items-center justify-between border-b border-divider">
+          <div className="space-y-1">
             <CardTitle>Case queue</CardTitle>
             <CardDescription>{rows.length} cases shown</CardDescription>
           </div>
-          
         </CardHeader>
         {rows.length ? (
           <Table>
@@ -1495,13 +1740,22 @@ function SafetyView({ rows, onCreate }: { rows: typeof safetyCases; onCreate: ()
               {rows.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>
-                    <Link href={`/admin/safety/${item.id}`} className="font-semibold text-[#101828] transition hover:text-[#1877F2] hover:underline hover:underline-offset-4">{item.subject}</Link>
-                    <div className="mt-0.5 text-[11px] text-[#98A2B3]">{item.id}</div>
+                    <div className="flex items-center gap-3">
+                      <div
+                        aria-hidden
+                        className={`grid size-9 shrink-0 place-items-center rounded-2xl ${item.priority === "High" ? "bg-danger-soft text-danger" : "bg-lime-soft text-olive"}`}>
+                        <ShieldAlert className="size-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <Link href={`/admin/safety/${item.id}`} className={`block min-w-44 ${linkClass}`}>{item.subject}</Link>
+                        <div className="mt-0.5 text-xs font-semibold text-faint tabular">{item.id}</div>
+                      </div>
+                    </div>
                   </TableCell>
-                  <TableCell>{item.trip}</TableCell>
+                  <TableCell className="text-body"><CaseTrip trip={item.trip} /></TableCell>
                   <TableCell><Badge variant={statusVariant(item.priority)}>{item.priority}</Badge></TableCell>
-                  <TableCell>{item.owner}</TableCell>
-                  <TableCell>{item.created}</TableCell>
+                  <TableCell className="whitespace-nowrap text-body">{item.owner}</TableCell>
+                  <TableCell className="whitespace-nowrap">{item.created}</TableCell>
                   <TableCell><Badge variant={statusVariant(item.status)}>{item.status}</Badge></TableCell>
                   <TableCell className="text-right"><Button variant="outline" size="sm" render={<Link href={`/admin/safety/${item.id}`} />}>View case</Button></TableCell>
                 </TableRow>
@@ -1553,56 +1807,56 @@ function DriverReviewDialog({
         </DialogHeader>
 
         {driver ? (
-          <div className="space-y-5 p-5">
-            <div className="flex items-center gap-4">
-              <div className="grid h-12 w-12 place-items-center rounded-full bg-[#E7F3FF] text-sm font-bold text-[#1877F2]">
-                {driver.initials}
-              </div>
+          <div className="space-y-4 px-6 py-5">
+            <div className="flex items-center gap-4 rounded-2xl bg-canvas p-4">
+              <Avatar initials={driver.initials} className="size-13 text-[15px]" />
               <div className="min-w-0">
-                <div className="font-semibold text-[#101828]">{driver.name}</div>
-                <div className="mt-1 text-xs text-[#667085]">{driver.location}</div>
+                <div className="truncate text-base font-extrabold tracking-[-.02em] text-body">{driver.name}</div>
+                <div className="mt-0.5 truncate text-xs text-muted">{driver.location}</div>
               </div>
               <Badge variant={statusVariant(driver.status)} className="ml-auto">{driver.status}</Badge>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3">
               {[
                 ["Vehicle", driver.vehicle],
                 ["Verification checks", driver.checks],
                 ["Submitted", driver.submitted],
                 ["Current decision", driver.status],
               ].map(([label, value]) => (
-                <div key={label} className="rounded-lg border border-[#EAECF0] bg-[#F9FAFB] p-4">
-                  <div className="text-[10px] font-semibold uppercase tracking-[.08em] text-[#98A2B3]">{label}</div>
-                  <div className="mt-2 text-sm font-semibold text-[#344054]">{value}</div>
+                <div key={label} className="rounded-2xl border border-line p-4">
+                  <div className="text-[10.5px] font-extrabold uppercase tracking-[.1em] text-muted">{label}</div>
+                  <div className="mt-1.5 text-sm font-bold text-body">{value}</div>
                 </div>
               ))}
             </div>
 
-            <div className="rounded-lg border border-[#D1E9FF] bg-[#F5F9FF] p-4">
-              <div className="text-xs font-semibold text-[#101828]">Verification checklist</div>
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            <div className="rounded-2xl border border-line p-4">
+              <div className="eyebrow text-olive">Verification checklist</div>
+              <ul className="mt-3 grid gap-2 sm:grid-cols-3">
                 {["Identity", "Driver licence", "Vehicle details"].map((item) => (
-                  <div key={item} className="flex items-center gap-2 text-xs text-[#475467]">
-                    <CircleCheck className="size-4 text-[#12B76A]" />
+                  <li key={item} className="flex items-center gap-2.5 rounded-xl bg-lime-soft/70 px-3 py-2.5 text-[13px] font-bold text-olive-dark">
+                    <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-lime text-on-lime">
+                      <Check className="size-3" strokeWidth={3} />
+                    </span>
                     {item}
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           </div>
         ) : null}
 
         <DialogFooter>
           {driver ? (
-            <Button type="button" variant="outline" render={<Link href={`/admin/drivers/${driver.id}`} />}>
+            <Button type="button" variant="outline" className="sm:mr-auto" render={<Link href={`/admin/drivers/${driver.id}`} />}>
               Open full profile
             </Button>
           ) : null}
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button type="button" variant="destructive" onClick={() => onUpdateStatus("Rejected")}>Reject</Button>
           <Button type="button" variant="outline" onClick={() => onUpdateStatus("Needs info")}>Request info</Button>
-          <Button type="button" className="bg-[#1877F2] hover:bg-[#166FE5]" onClick={() => onUpdateStatus("Approved")}>
+          <Button type="button" onClick={() => onUpdateStatus("Approved")}>
             Approve driver
           </Button>
         </DialogFooter>
@@ -1632,7 +1886,7 @@ function CreateTripDialog({
             event.preventDefault();
             onSubmit(new FormData(event.currentTarget));
           }}>
-          <div className="grid gap-4 p-5 sm:grid-cols-2">
+          <div className="grid gap-4 px-6 py-5 sm:grid-cols-2">
             <FormField label="Starting point" htmlFor="trip-from">
               <Input id="trip-from" name="from" placeholder="Johannesburg" required />
             </FormField>
@@ -1658,8 +1912,8 @@ function CreateTripDialog({
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" className="bg-[#1877F2] hover:bg-[#166FE5]">Create trip</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit">Create trip</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -1688,7 +1942,7 @@ function AddPassengerDialog({
             event.preventDefault();
             onSubmit(new FormData(event.currentTarget));
           }}>
-          <div className="space-y-4 p-5">
+          <div className="space-y-4 px-6 py-5">
             <FormField label="Full name" htmlFor="passenger-name">
               <Input id="passenger-name" name="name" placeholder="Full name" required />
             </FormField>
@@ -1700,8 +1954,8 @@ function AddPassengerDialog({
             </FormField>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" className="bg-[#1877F2] hover:bg-[#166FE5]">Add passenger</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit">Add passenger</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -1730,7 +1984,7 @@ function CreateSafetyDialog({
             event.preventDefault();
             onSubmit(new FormData(event.currentTarget));
           }}>
-          <div className="grid gap-4 p-5 sm:grid-cols-2">
+          <div className="grid gap-4 px-6 py-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <FormField label="Case subject" htmlFor="case-subject">
                 <Input id="case-subject" name="subject" placeholder="Describe the issue briefly" required />
@@ -1743,15 +1997,18 @@ function CreateSafetyDialog({
               <Input id="case-owner" name="owner" placeholder="Unassigned" />
             </FormField>
             <FormField label="Priority" htmlFor="case-priority">
-              <select
-                id="case-priority"
-                name="priority"
-                defaultValue="Medium"
-                className="h-9 w-full rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm text-[#101828] outline-none transition focus:border-[#84ADFF] focus:ring-3 focus:ring-[#D1E9FF]">
-                <option>Low</option>
-                <option>Medium</option>
-                <option>High</option>
-              </select>
+              <div className="relative">
+                <select
+                  id="case-priority"
+                  name="priority"
+                  defaultValue="Medium"
+                  className="h-10 w-full cursor-pointer appearance-none rounded-xl bg-field pl-3.5 pr-10 text-sm text-body outline-none transition hover:inset-ring-1 hover:inset-ring-line focus:bg-surface focus:ring-3 focus:ring-lime/45 focus:inset-ring-1 focus:inset-ring-mark">
+                  <option>Low</option>
+                  <option>Medium</option>
+                  <option>High</option>
+                </select>
+                <ChevronDown aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+              </div>
             </FormField>
             <div className="sm:col-span-2">
               <FormField label="Internal note" htmlFor="case-note">
@@ -1760,8 +2017,8 @@ function CreateSafetyDialog({
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" className="bg-[#1877F2] hover:bg-[#166FE5]">Create case</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit">Create case</Button>
           </DialogFooter>
         </form>
       </DialogContent>

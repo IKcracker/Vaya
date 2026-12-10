@@ -1,20 +1,18 @@
+import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { RetryButton } from "@/components/retry-button";
+import { Badge, Button, ScreenHeader, type BadgeTone } from "@/components/ui/kit";
+import { Skeleton, enter } from "@/components/ui/motion";
 import { Design } from "@/constants/design";
+import { themedStyles, useColors } from "@/hooks/use-design";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
-import { useMemo, useState, useCallback } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useMemo, useState, useCallback, type ReactNode } from "react";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
   DriverDocumentKind,
+  DriverVerificationDocument,
   fetchMobileDriver,
   MobileDriver,
   uploadDriverDocument,
@@ -27,22 +25,19 @@ import {
 } from "@/lib/driver-documents";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const BLUE = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
+type Requirement = (typeof PERSONAL_DRIVER_DOCUMENT_REQUIREMENTS)[number];
 
-function tone(status: string) {
-  if (status === "Approved") return { bg: "#ECFDF3", text: "#027A48" };
-  if (status === "Rejected" || status === "Needs info") {
-    return { bg: "#FFF1F0", text: "#B42318" };
-  }
-  return { bg: "#FFFAEB", text: "#B54708" };
+/** Document status → badge colour. Missing documents are neutral; anything not yet decided waits. */
+function tone(status: string): BadgeTone {
+  if (status === "Approved") return "success";
+  if (status === "Rejected" || status === "Needs info") return "danger";
+  if (status === "Missing") return "neutral";
+  return "warning";
 }
 
 export default function DriverVerificationScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -159,34 +154,41 @@ export default function DriverVerificationScreen() {
 
   if (!session) {
     return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <Text style={styles.title}>Sign in required</Text>
-          <Text style={styles.muted}>
-            Sign in to manage driver verification.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.primary}
-            onPress={() =>
-              router.replace({
-                pathname: "/auth",
-                params: { next: "/driver-verification" },
-              })
-            }
-          >
-            <Text style={styles.primaryText}>Sign in</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
+      <GateState
+        icon="lock"
+        title="Sign in required"
+        text="Sign in to manage driver verification."
+      >
+        <Button
+          label="Sign in"
+          arrow
+          onPress={() =>
+            router.replace({
+              pathname: "/auth",
+              params: { next: "/driver-verification" },
+            })
+          }
+          style={styles.gateButton}
+        />
+      </GateState>
     );
   }
 
   if (loading) {
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <ActivityIndicator color={BLUE} />
+        <View
+          style={styles.page}
+          accessible
+          accessibilityLabel="Loading verification"
+        >
+          <ScreenHeader onBack={() => router.back()} />
+          <Skeleton style={styles.skeletonEyebrow} />
+          <Skeleton style={styles.skeletonTitle} />
+          <Skeleton style={styles.skeletonSteps} />
+          <Skeleton style={styles.skeletonHero} />
+          <Skeleton style={styles.skeletonCard} />
+          <Skeleton style={styles.skeletonCard} />
         </View>
       </SafeAreaView>
     );
@@ -194,44 +196,40 @@ export default function DriverVerificationScreen() {
 
   if (!driver) {
     return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <Text style={styles.title}>No driver application found</Text>
-          {error ? (
-            <>
-              <Text style={styles.errorText}>{error}</Text>
-              <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
-            </>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.replace("/driver-application")}
-            style={styles.primary}
-          >
-            <Text style={styles.primaryText}>Start application</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
+      <GateState icon="document" title="No driver application found">
+        {error ? (
+          <>
+            <Text style={styles.gateError}>{error}</Text>
+            <RetryButton
+              center
+              onPress={() => setRetryVersion((v) => v + 1)}
+            />
+          </>
+        ) : null}
+        <Button
+          label="Start application"
+          arrow
+          onPress={() => router.replace("/driver-application")}
+          style={styles.gateButton}
+        />
+      </GateState>
     );
   }
 
   if (vehicleId && !selectedVehicle) {
     return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <Text style={styles.title}>Vehicle not found</Text>
-          <Text style={styles.muted}>
-            Return to your vehicle list and choose a vehicle to verify.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.primary}
-            onPress={() => router.replace("/driver-vehicle")}
-          >
-            <Text style={styles.primaryText}>Open vehicles</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
+      <GateState
+        icon="car"
+        title="Vehicle not found"
+        text="Return to your vehicle list and choose a vehicle to verify."
+      >
+        <Button
+          label="Open vehicles"
+          arrow
+          onPress={() => router.replace("/driver-vehicle")}
+          style={styles.gateButton}
+        />
+      </GateState>
     );
   }
 
@@ -266,472 +264,696 @@ export default function DriverVerificationScreen() {
     : needsAction
       ? "Upload missing documents and replace any copies flagged by Vaya staff."
       : "Vaya Operations reviews every required document before approval.";
+  const activeStep = approved
+    ? 3
+    : (verification?.uploadedRequiredCount ?? 0) >= requiredCount
+      ? 2
+      : 1;
+  const ratio =
+    verification && verification.requiredCount > 0
+      ? Math.min(
+          1,
+          verification.approvedRequiredCount / verification.requiredCount,
+        )
+      : null;
+  const heroIcon: AppIconName = approved
+    ? "verified"
+    : needsAction
+      ? "document"
+      : "clock";
 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView
+        style={styles.flex}
         contentContainerStyle={styles.page}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void refreshDriver()}
-            tintColor={BLUE}
+            tintColor={C.primary}
           />
         }
       >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-          >
-            <Text style={styles.backText}>‹</Text>
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>
-              {vehicleId ? "VEHICLE VERIFICATION" : "DRIVER VERIFICATION"}
-            </Text>
-            <Text style={styles.title}>
-              {vehicleId
-                ? (selectedVehicle?.label ?? "Vehicle verification")
-                : "Identity verification"}
-            </Text>
-          </View>
-        </View>
+        <ScreenHeader onBack={() => router.back()} />
 
-        <View style={styles.stepper}>
-          {[1, 2, 3].map((step, index) => {
-            const activeStep = approved
-              ? 3
-              : (verification?.uploadedRequiredCount ?? 0) >= requiredCount
-                ? 2
-                : 1;
-            const active = step <= activeStep;
-            return (
-              <View key={step} style={styles.stepperItem}>
-                <View
-                  style={[styles.stepCircle, active && styles.stepCircleActive]}
-                >
-                  <Text
-                    style={[
-                      styles.stepCircleText,
-                      active && styles.stepCircleTextActive,
-                    ]}
-                  >
-                    {step}
-                  </Text>
-                </View>
-                {index < 2 ? (
-                  <View
-                    style={[
-                      styles.stepLine,
-                      activeStep > step && styles.stepLineActive,
-                    ]}
-                  />
-                ) : null}
+        <Animated.View entering={enter(0)} style={styles.intro}>
+          <Text style={styles.eyebrow}>
+            {vehicleId ? "VEHICLE VERIFICATION" : "DRIVER VERIFICATION"}
+          </Text>
+          <Text style={styles.title} accessibilityRole="header">
+            {vehicleId
+              ? (selectedVehicle?.label ?? "Vehicle verification")
+              : "Identity verification"}
+          </Text>
+          {selectedVehicle ? (
+            <View style={styles.plateRow}>
+              <View
+                style={styles.plate}
+                accessible
+                accessibilityLabel={`Registration ${selectedVehicle.registration}`}
+              >
+                <Text style={styles.plateText} numberOfLines={1}>
+                  {selectedVehicle.registration}
+                </Text>
               </View>
-            );
-          })}
-        </View>
+            </View>
+          ) : (
+            <Text style={styles.subtitle}>
+              Your ID and driver’s licence, reviewed by Vaya Operations.
+            </Text>
+          )}
+        </Animated.View>
 
-        <View style={styles.summaryCard}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.summaryTitle}>{nextAction}</Text>
-            <Text style={styles.summaryMeta}>{explanation}</Text>
+        <Animated.View entering={enter(1)}>
+          <StepIndicator
+            current={activeStep}
+            complete={Boolean(approved)}
+            labels={["Upload", "Review", "Approved"]}
+          />
+        </Animated.View>
+
+        <Animated.View entering={enter(2)} style={styles.hero}>
+          <View style={styles.heroTop}>
+            <View style={styles.heroIcon}>
+              <AppIcon name={heroIcon} size={20} color={C.lime} />
+            </View>
+            <View style={styles.heroBadge}>
+              <Text style={styles.heroBadgeText} numberOfLines={2}>
+                {progress}
+              </Text>
+            </View>
           </View>
-          <View style={styles.summaryBadge}>
-            <Text style={styles.summaryBadgeText}>{progress}</Text>
-          </View>
-        </View>
+          <Text style={styles.heroTitle} accessibilityRole="header">
+            {nextAction}
+          </Text>
+          <Text style={styles.heroText}>{explanation}</Text>
+          {ratio !== null ? (
+            <View
+              style={styles.heroTrack}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <View
+                style={[
+                  styles.heroFill,
+                  { width: `${Math.round(ratio * 100)}%` },
+                ]}
+              />
+            </View>
+          ) : null}
+        </Animated.View>
 
         {notice ? (
-          <View style={styles.approvedStrip}>
-            <Text style={styles.approvedText}>{notice}</Text>
+          <View style={styles.success}>
+            <AppIcon name="check" size={18} color={C.success} />
+            <Text style={styles.successText}>{notice}</Text>
           </View>
         ) : null}
 
         {error ? (
           <View style={styles.error}>
-            <>
+            <View style={styles.errorRow}>
+              <AppIcon name="alert" size={18} color={C.danger} />
               <Text style={styles.errorText}>{error}</Text>
-              <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
-            </>
+            </View>
+            <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
           </View>
         ) : null}
 
+        <Animated.View entering={enter(3)}>
+          <Text style={styles.sectionLabel} accessibilityRole="header">
+            DOCUMENTS
+          </Text>
+        </Animated.View>
+
         <View style={styles.list}>
-          {requirements.map((requirement, index) => {
-            const document = documents.get(requirement.kind);
-            const status = document?.status ?? "Missing";
-            const statusTone = tone(status);
-            const busy = uploading === requirement.kind;
-
-            return (
-              <View
-                key={requirement.kind}
-                style={[
-                  styles.row,
-                  index < requirements.length - 1 && styles.rowBorder,
-                ]}
-              >
-                <View style={styles.rowTop}>
-                  <View
-                    style={[
-                      styles.docIcon,
-                      status === "Approved" && styles.docIconApproved,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.docIconText,
-                        status === "Approved" && styles.docIconTextApproved,
-                      ]}
-                    >
-                      {status === "Approved" ? "✓" : "□"}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.docTitle}>{requirement.label}</Text>
-                    <Text style={styles.docDescription}>
-                      {requirement.description}
-                    </Text>
-                  </View>
-                  <View
-                    style={[styles.status, { backgroundColor: statusTone.bg }]}
-                  >
-                    <Text
-                      style={[styles.statusText, { color: statusTone.text }]}
-                    >
-                      {status}
-                    </Text>
-                  </View>
-                </View>
-
-                {document ? (
-                  <View style={styles.fileBox}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.fileName} numberOfLines={1}>
-                        {document.fileName}
-                      </Text>
-                      <Text style={styles.fileMeta}>
-                        {formatFileSize(document.sizeBytes)} · Uploaded{" "}
-                        {new Date(document.uploadedAt).toLocaleDateString()}
-                      </Text>
-                      {document.reviewedAt ? (
-                        <Text style={styles.fileMeta}>
-                          Reviewed{" "}
-                          {new Date(document.reviewedAt).toLocaleDateString()}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </View>
-                ) : null}
-
-                {document?.reviewNote ? (
-                  <View style={styles.note}>
-                    <Text style={styles.noteTitle}>Vaya Operations note</Text>
-                    <Text style={styles.noteText}>{document.reviewNote}</Text>
-                  </View>
-                ) : null}
-
-                {status !== "Approved" ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={Boolean(uploading)}
-                    onPress={() => void replace(requirement.kind)}
-                    style={({ pressed }) => [
-                      styles.uploadButton,
-                      Boolean(uploading) && styles.disabled,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    {busy ? (
-                      <ActivityIndicator size="small" color={BLUE} />
-                    ) : (
-                      <Text style={styles.uploadText}>
-                        {document ? "Replace document" : "Upload document"}
-                      </Text>
-                    )}
-                  </Pressable>
-                ) : (
-                  <View style={styles.approvedStrip}>
-                    <Text style={styles.approvedText}>
-                      ✓ Verified by Vaya Operations
-                    </Text>
-                  </View>
-                )}
-              </View>
-            );
-          })}
+          {requirements.map((requirement, index) => (
+            <Animated.View
+              key={requirement.kind}
+              entering={enter(Math.min(4 + index, 6))}
+            >
+              <DocumentItem
+                requirement={requirement}
+                document={documents.get(requirement.kind)}
+                busy={uploading === requirement.kind}
+                disabled={Boolean(uploading)}
+                onUpload={() => void replace(requirement.kind)}
+              />
+            </Animated.View>
+          ))}
         </View>
 
         <View style={styles.help}>
-          <Text style={styles.helpTitle}>Clear copies make review easier</Text>
-          <Text style={styles.helpText}>
-            Keep the full document visible and legible. Use a PDF, JPG, PNG or
-            WEBP up to 3 MB. Vehicle documents are tied only to the selected
-            vehicle; replacing one returns that vehicle to review.
-          </Text>
+          <View style={styles.helpIcon}>
+            <AppIcon name="info" size={17} color={C.primary} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.helpTitle}>Clear copies make review easier</Text>
+            <Text style={styles.helpText}>
+              Keep the full document visible and legible. Use a PDF, JPG, PNG
+              or WEBP up to 3 MB. Vehicle documents are tied only to the
+              selected vehicle; replacing one returns that vehicle to review.
+            </Text>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  stepper: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 16,
-    paddingHorizontal: 4,
-    height: 44,
-  },
-  stepperItem: { flex: 1, flexDirection: "row", alignItems: "center" },
-  stepCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#EEF2F0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stepCircleActive: { backgroundColor: BLUE },
-  stepCircleText: {
-    color: MUTED,
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  stepCircleTextActive: { color: "#FFFFFF" },
-  stepLine: {
+/** One required document: status, the uploaded file, any review note and the upload action. */
+function DocumentItem({
+  requirement,
+  document,
+  busy,
+  disabled,
+  onUpload,
+}: {
+  requirement: Requirement;
+  document: DriverVerificationDocument | undefined;
+  busy: boolean;
+  disabled: boolean;
+  onUpload: () => void;
+}) {
+  const styles = useStyles();
+  const C = useColors();
+  const status = document?.status ?? "Missing";
+  const statusTone = tone(status);
+  const attention = statusTone === "danger";
+  const tile =
+    statusTone === "success"
+      ? { style: styles.tileSuccess, icon: "check" as const, color: C.success }
+      : statusTone === "danger"
+        ? { style: styles.tileDanger, icon: "alert" as const, color: C.danger }
+        : statusTone === "warning"
+          ? {
+              style: styles.tileWarning,
+              icon: "clock" as const,
+              color: C.warning,
+            }
+          : { style: undefined, icon: "document" as const, color: C.muted };
+  const actionLabel = document ? "Replace document" : "Upload document";
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardTop}>
+        <View style={[styles.tile, tile.style]}>
+          <AppIcon name={tile.icon} size={19} color={tile.color} />
+        </View>
+        <View style={styles.flex}>
+          <Text style={styles.cardTitle}>{requirement.label}</Text>
+          <Text style={styles.cardMeta}>{requirement.description}</Text>
+        </View>
+        <Badge label={status} tone={statusTone} />
+      </View>
+
+      {document ? (
+        <View style={styles.fileBox}>
+          <View style={styles.fileIcon}>
+            <AppIcon name="document" size={16} color={C.text} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.fileName} numberOfLines={1}>
+              {document.fileName}
+            </Text>
+            <Text style={styles.fileMeta}>
+              {formatFileSize(document.sizeBytes)} · Uploaded{" "}
+              {new Date(document.uploadedAt).toLocaleDateString()}
+            </Text>
+            {document.reviewedAt ? (
+              <Text style={styles.fileMeta}>
+                Reviewed {new Date(document.reviewedAt).toLocaleDateString()}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
+      {document?.reviewNote ? (
+        <View style={[styles.note, attention && styles.noteDanger]}>
+          <View style={styles.noteHead}>
+            <AppIcon
+              name="alert"
+              size={16}
+              color={attention ? C.danger : C.warning}
+            />
+            <Text
+              style={[styles.noteTitle, attention && styles.noteTitleDanger]}
+            >
+              Vaya Operations note
+            </Text>
+          </View>
+          <Text style={styles.noteText}>{document.reviewNote}</Text>
+        </View>
+      ) : null}
+
+      {status !== "Approved" ? (
+        <Button
+          label={actionLabel}
+          accessibilityLabel={`${actionLabel}: ${requirement.label}`}
+          icon={document ? "swap" : "plus"}
+          variant={!document || attention ? "lime" : "outline"}
+          loading={busy}
+          disabled={disabled && !busy}
+          onPress={onUpload}
+          style={styles.uploadButton}
+        />
+      ) : (
+        <View style={styles.approvedStrip}>
+          <AppIcon name="verified" size={16} color={C.success} />
+          <Text style={styles.approvedText}>Verified by Vaya Operations</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Three-step progress. Done and current steps are lime (done ones show a tick), upcoming ones
+ * are `field`; connectors turn `mark` once reached. `complete` ticks every step.
+ */
+function StepIndicator({
+  current,
+  labels,
+  complete = false,
+}: {
+  current: number;
+  labels: string[];
+  complete?: boolean;
+}) {
+  const styles = useStyles();
+  const C = useColors();
+  return (
+    <View
+      style={styles.steps}
+      accessible
+      accessibilityLabel={`Step ${current} of ${labels.length}: ${labels[current - 1] ?? ""}`}
+    >
+      {labels.map((label, index) => {
+        const step = index + 1;
+        const reached = step <= current;
+        const done = complete ? reached : step < current;
+        const isCurrent = !complete && step === current;
+        return (
+          <View key={label} style={styles.step}>
+            <View style={styles.stepRail}>
+              <View
+                style={[
+                  styles.stepLine,
+                  styles.stepLineLeft,
+                  index === 0 && styles.stepLineHidden,
+                  index > 0 && reached && styles.stepLineOn,
+                ]}
+              />
+              <View
+                style={[
+                  styles.stepCircle,
+                  reached && styles.stepCircleOn,
+                  isCurrent && styles.stepCircleCurrent,
+                ]}
+              >
+                {done ? (
+                  <AppIcon name="check" size={16} color={C.onLime} />
+                ) : (
+                  <Text
+                    style={[styles.stepNumber, reached && styles.stepNumberOn]}
+                  >
+                    {step}
+                  </Text>
+                )}
+              </View>
+              <View
+                style={[
+                  styles.stepLine,
+                  styles.stepLineRight,
+                  index === labels.length - 1 && styles.stepLineHidden,
+                  index < labels.length - 1 &&
+                    step < current &&
+                    styles.stepLineOn,
+                ]}
+              />
+            </View>
+            <Text
+              style={[styles.stepLabel, reached && styles.stepLabelOn]}
+              numberOfLines={1}
+            >
+              {label}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Centred card for the signed-out, no-application and missing-vehicle states. */
+function GateState({
+  icon,
+  title,
+  text,
+  children,
+}: {
+  icon: AppIconName;
+  title: string;
+  text?: string;
+  children?: ReactNode;
+}) {
+  const styles = useStyles();
+  const C = useColors();
+  return (
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.center}>
+        <Animated.View entering={enter(0)} style={styles.gateCard}>
+          <View style={styles.gateGlow} pointerEvents="none" />
+          <View style={styles.gateIcon}>
+            <AppIcon name={icon} size={26} color={C.primary} />
+          </View>
+          <Text style={styles.gateTitle} accessibilityRole="header">
+            {title}
+          </Text>
+          {text ? <Text style={styles.gateText}>{text}</Text> : null}
+          {children}
+        </Animated.View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
+  page: { ...Design.page, paddingBottom: 48 },
+  center: {
     flex: 1,
-    height: 2,
-    backgroundColor: "#E1E7E4",
-    marginHorizontal: 6,
-  },
-  stepLineActive: { backgroundColor: "#8FE3C1" },
-  safe: { flex: 1, backgroundColor: BG },
-  page: {
-    padding: 24,
-    paddingBottom: 50,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 12,
-  },
-  center: {
-    flex: 1,
-    alignItems: "center",
     justifyContent: "center",
+    padding: 20,
+  },
+
+  // Gates
+  gateCard: {
+    alignItems: "center",
     padding: 24,
-  },
-  pressed: { opacity: 0.72 },
-  disabled: { opacity: 0.5 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 20,
-    minHeight: 48,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
+    paddingTop: 30,
+    borderRadius: 28,
+    overflow: "hidden",
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  gateGlow: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundImage: `radial-gradient(circle at 50% 0%, rgba(212, 255, 58, ${t.dark ? 0.24 : 0.14}) 0%, rgba(212, 255, 58, 0) 60%)`,
+  },
+  gateIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: C.limeSoft,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 18,
   },
-  backText: {
-    color: TEXT,
-    fontSize: 30,
-    lineHeight: 44,
-    marginTop: -3,
-    flexShrink: 1,
+  gateTitle: {
+    color: C.text,
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "800",
+    letterSpacing: -0.7,
+    textAlign: "center",
   },
+  gateText: {
+    color: C.muted,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+    marginTop: 8,
+    maxWidth: 290,
+  },
+  gateError: {
+    color: C.danger,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+    marginTop: 10,
+  },
+  gateButton: { alignSelf: "stretch", marginTop: 24 },
+
+  // Loading
+  skeletonEyebrow: { width: 150, height: 12, marginTop: 20, borderRadius: 6 },
+  skeletonTitle: { width: 250, height: 34, marginTop: 12, borderRadius: 10 },
+  skeletonSteps: { height: 58, marginTop: 24, borderRadius: 18 },
+  skeletonHero: { height: 170, marginTop: 20, borderRadius: 28 },
+  skeletonCard: { height: 190, marginTop: 14, borderRadius: 24 },
+
+  // Title
+  intro: { marginTop: 14 },
   eyebrow: {
-    color: BLUE,
+    color: C.primary,
     fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1.1,
-    flexShrink: 1,
+    fontWeight: "800",
+    letterSpacing: 1.2,
   },
   title: {
-    color: TEXT,
-    fontSize: 26,
-    fontWeight: "600",
-    marginTop: 3,
-    textAlign: "left",
-    flexShrink: 1,
-  },
-  muted: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
+    color: C.text,
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: "800",
+    letterSpacing: -1,
     marginTop: 6,
-    textAlign: "center",
+  },
+  subtitle: {
+    color: C.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 6,
+    maxWidth: 420,
+  },
+  plateRow: { flexDirection: "row", marginTop: 10 },
+  plate: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Design.radius.pill,
+    backgroundColor: C.field,
     flexShrink: 1,
   },
-  primary: {
+  plateText: {
+    color: C.text,
+    fontSize: 14,
+    fontWeight: "800",
+    letterSpacing: 1.6,
+  },
+
+  // Step indicator
+  steps: { flexDirection: "row", marginTop: 24 },
+  step: { flex: 1, alignItems: "center", gap: 8 },
+  stepRail: { alignSelf: "stretch", flexDirection: "row", alignItems: "center" },
+  stepLine: { flex: 1, height: 2, backgroundColor: C.border },
+  stepLineLeft: { marginRight: 6 },
+  stepLineRight: { marginLeft: 6 },
+  stepLineOn: { backgroundColor: C.mark },
+  stepLineHidden: { backgroundColor: "transparent" },
+  stepCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: C.field,
+    borderWidth: 1,
+    borderColor: C.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepCircleOn: { backgroundColor: C.lime, borderColor: C.lime },
+  stepCircleCurrent: { boxShadow: `0px 0px 0px 5px ${C.limeSoft}` },
+  stepNumber: { color: C.muted, fontSize: 14, fontWeight: "800" },
+  stepNumberOn: { color: C.onLime },
+  stepLabel: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  stepLabelOn: { color: C.text, fontWeight: "700" },
+
+  // Readiness (ink hero)
+  hero: {
+    marginTop: 24,
+    padding: 20,
+    borderRadius: 28,
+    backgroundColor: C.ink,
+    borderWidth: t.dark ? 1 : 0,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  heroTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  heroIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: C.inkRaised,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroBadge: {
+    flexShrink: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Design.radius.pill,
+    backgroundColor: C.lime,
+  },
+  heroBadgeText: { color: C.onLime, fontSize: 12, fontWeight: "800" },
+  heroTitle: {
+    color: C.onInk,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: "800",
+    letterSpacing: -0.6,
     marginTop: 16,
-    backgroundColor: BLUE,
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    minHeight: 44,
   },
-  primaryText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
+  heroText: { color: C.onInkMuted, fontSize: 14, lineHeight: 20, marginTop: 6 },
+  heroTrack: {
+    height: 6,
+    marginTop: 16,
+    borderRadius: 3,
+    backgroundColor: C.inkRaised,
+    overflow: "hidden",
   },
-  summaryCard: {
+  heroFill: { height: "100%", borderRadius: 3, backgroundColor: C.lime },
+
+  // Notices
+  success: {
+    marginTop: 16,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    borderRadius: 18,
+    backgroundColor: C.successSoft,
+    padding: 16,
+  },
+  successText: { flex: 1, color: C.text, fontSize: 14, lineHeight: 21 },
+  error: {
+    marginTop: 16,
+    borderRadius: 18,
+    backgroundColor: C.dangerSoft,
+    padding: 16,
+  },
+  errorRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  errorText: { flex: 1, color: C.danger, fontSize: 14, lineHeight: 21 },
+
+  // Documents
+  sectionLabel: {
+    color: C.muted,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginTop: 28,
+    marginBottom: 12,
+    marginLeft: 4,
+  },
+  list: { gap: 14 },
+  card: {
+    padding: 18,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  cardTop: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: C.field,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tileSuccess: { backgroundColor: C.successSoft },
+  tileDanger: { backgroundColor: C.dangerSoft },
+  tileWarning: { backgroundColor: C.warningSoft },
+  cardTitle: {
+    color: C.text,
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  cardMeta: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 2 },
+  fileBox: {
+    marginTop: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: "#DFE6E3",
-    borderRadius: Design.radius.card,
-    padding: 16,
-    marginBottom: 12,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: C.field,
   },
-  summaryTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  summaryMeta: {
-    color: MUTED,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 3,
-    flexShrink: 1,
-  },
-  summaryBadge: {
-    backgroundColor: Design.color.primarySoft,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  summaryBadgeText: {
-    color: "#4D6B00",
-    fontSize: 12,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  error: {
-    borderWidth: 1,
-    borderColor: "#FECACA",
-    backgroundColor: "#FFF8F7",
-    borderRadius: Design.radius.card,
-    padding: 16,
-    marginBottom: 14,
-  },
-  errorText: { color: "#B42318", fontSize: 14, lineHeight: 21, flexShrink: 1 },
-  list: {
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: "#DFE6E3",
-    borderRadius: Design.radius.card,
-    overflow: "hidden",
-    marginTop: 10,
-  },
-  row: { padding: 13, backgroundColor: SURFACE, minHeight: 64 },
-  rowBorder: { borderBottomWidth: 1, borderBottomColor: LINE },
-  rowTop: { flexDirection: "row", alignItems: "center", gap: 10 },
-  docIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: "#F2F4F3",
+  fileIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-  docIconApproved: { backgroundColor: "#ECFDF3" },
-  docIconText: { color: MUTED, fontSize: 16, fontWeight: "600", flexShrink: 1 },
-  docIconTextApproved: { color: "#027A48" },
-  docTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  docDescription: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 2,
-    flexShrink: 1,
-  },
-  status: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5 },
-  statusText: { fontSize: 12, fontWeight: "600", flexShrink: 1 },
-  fileBox: {
-    marginTop: 10,
-    flexDirection: "row",
-    backgroundColor: "#F8F9F5",
-    borderRadius: 10,
-    padding: 10,
-  },
-  fileName: { color: TEXT, fontSize: 15, fontWeight: "700", flexShrink: 1 },
-  fileMeta: { color: MUTED, fontSize: 12, marginTop: 4, flexShrink: 1 },
+  fileName: { color: C.text, fontSize: 14, fontWeight: "700" },
+  fileMeta: { color: C.muted, fontSize: 12, marginTop: 2 },
   note: {
-    marginTop: 10,
-    backgroundColor: "#FFF7ED",
-    borderRadius: 10,
-    padding: 10,
+    marginTop: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: C.warningSoft,
   },
-  noteTitle: {
-    color: "#9A3412",
-    fontSize: 18,
-    fontWeight: "600",
-    flexShrink: 1,
+  noteDanger: { backgroundColor: C.dangerSoft },
+  noteHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  noteTitle: { color: C.warning, fontSize: 13, fontWeight: "800" },
+  noteTitleDanger: { color: C.danger },
+  noteText: { color: C.text, fontSize: 14, lineHeight: 20, marginTop: 6 },
+  uploadButton: { marginTop: 14 },
+  approvedStrip: {
+    marginTop: 14,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: C.successSoft,
   },
-  noteText: {
-    color: "#7C2D12",
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 3,
-    flexShrink: 1,
+  approvedText: { color: C.success, fontSize: 14, fontWeight: "700" },
+
+  // Tips
+  help: {
+    marginTop: 24,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: C.limeSoft,
   },
-  uploadButton: {
-    minHeight: 52,
-    marginTop: 9,
-    borderWidth: 1,
-    borderColor: "#C7EEDF",
-    backgroundColor: Design.color.primarySoft,
-    borderRadius: 9,
+  helpIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.surface,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 10,
   },
-  uploadText: {
-    color: "#4D6B00",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
+  helpTitle: {
+    color: C.text,
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: -0.2,
   },
-  approvedStrip: {
-    marginTop: 10,
-    backgroundColor: "#ECFDF3",
-    borderRadius: 10,
-    padding: 10,
-  },
-  approvedText: {
-    color: "#027A48",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  help: {
-    marginTop: 16,
-    backgroundColor: Design.color.primarySoft,
-    borderRadius: 14,
-    padding: 14,
-  },
-  helpTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  helpText: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 4,
-    flexShrink: 1,
-  },
-});
+  helpText: { color: C.muted, fontSize: 13.5, lineHeight: 20, marginTop: 3 },
+}));

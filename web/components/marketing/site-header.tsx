@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { ArrowRight, Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 const navItems = [
@@ -25,24 +25,33 @@ export function SiteHeader() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  // The header floats over the dark hero photo: transparent at the top of the page,
+  // a blurred ink bar once the page scrolls under it.
+  const elevated = scrolled || mobileOpen;
+
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 border-b transition-[background-color,box-shadow,border-color] duration-300 ${scrolled ? "header-elevated border-[#E4E7EC] bg-white/98" : "border-[#EAECF0] bg-white/92"} backdrop-blur-xl`}>
-      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-5 sm:px-8 lg:px-10">
+      data-surface="ink"
+      className={`fixed inset-x-0 top-0 z-50 border-b transition-[background-color,box-shadow,border-color] duration-300 ${elevated ? "header-elevated border-ink-line/70! bg-ink/90 backdrop-blur-xl" : "border-transparent! bg-transparent"}`}>
+      <div
+        className={`mx-auto flex max-w-[1280px] items-center justify-between px-5 transition-[height] duration-300 sm:px-8 lg:px-10 ${elevated ? "h-16" : "h-16 sm:h-[76px]"}`}>
         <Link
           href="/"
-          className="group inline-flex items-baseline"
+          className="group inline-flex items-center gap-2.5 rounded-xl"
           aria-label="Vaya home"
           onClick={closeMobileNav}>
-          <span className="text-[23px] font-extrabold tracking-[-1.2px] text-[#101828] transition-colors group-hover:text-[#344054]">
-            vaya
+          <span
+            aria-hidden="true"
+            className="grid size-9 place-items-center rounded-xl bg-lime text-[17px] font-black leading-none tracking-[-.06em] text-on-lime transition-transform duration-200 group-hover:-rotate-6">
+            v.
           </span>
-          <span className="ml-0.5 text-[23px] font-black text-[#1877F2] transition-transform duration-200 group-hover:-translate-y-0.5">
-            .
+          <span className="inline-flex items-baseline text-[23px] font-extrabold leading-none tracking-[-.05em] text-on-ink">
+            vaya
+            <span className="text-lime transition-transform duration-200 group-hover:-translate-y-0.5">.</span>
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-8 text-[13px] font-semibold text-[#667085] lg:flex" aria-label="Primary navigation">
+        <nav className="hidden items-center gap-8 text-[13px] font-semibold text-on-ink-muted lg:flex" aria-label="Primary navigation">
           {navItems.map((item) => (
             <a key={item.href} href={item.href} className="nav-link">
               {item.label}
@@ -50,16 +59,17 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-4 sm:flex">
+        <div className="hidden items-center gap-2 sm:flex">
           <a
             href="#drivers"
-            className="nav-link text-[13px] font-semibold text-[#475467]">
+            className="inline-flex h-10 items-center rounded-full px-4 text-[13px] font-semibold text-on-ink transition-colors duration-200 hover:bg-white/10">
             Drive with Vaya
           </a>
           <a
             href="#download"
-            className="button-lift rounded-[7px] bg-[#1877F2] px-4 py-2.5 text-[13px] font-bold text-white shadow-[0_8px_20px_rgba(24,119,242,.14)] hover:bg-[#166FE5] hover:shadow-[0_10px_24px_rgba(24,119,242,.2)]">
+            className="group button-lift inline-flex h-10 items-center gap-1.5 rounded-full bg-lime px-5 text-[13px] font-bold text-on-lime shadow-[0_8px_24px_rgba(212,255,58,.22)] hover:bg-lime-pressed hover:shadow-[0_10px_30px_rgba(212,255,58,.32)]">
             Get the app
+            <ArrowRight size={15} className="arrow-shift" />
           </a>
         </div>
 
@@ -70,30 +80,32 @@ export function SiteHeader() {
             aria-controls="mobile-navigation"
             aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
             onClick={() => setMobileOpen((open) => !open)}
-            className="button-lift grid h-9 w-9 place-items-center rounded-[7px] border border-[#D0D5DD] bg-white text-[#344054] hover:border-[#B8C7DA] hover:bg-[#F8FAFC]">
+            className="button-lift grid size-10 place-items-center rounded-full border border-white/15! bg-white/10 text-on-ink backdrop-blur-md hover:bg-white/15">
             {mobileOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
 
           {mobileOpen ? (
             <div
               id="mobile-navigation"
-              className="mobile-menu-enter absolute right-0 top-12 w-[272px] rounded-[12px] border border-[#E4E7EC] bg-white p-2 shadow-[0_20px_48px_rgba(16,24,40,.14)]">
-              <nav className="grid text-[13px] font-semibold text-[#475467]" aria-label="Mobile navigation">
+              className="mobile-menu-enter absolute right-0 top-13 w-[min(300px,calc(100vw-2.5rem))] rounded-3xl border border-ink-line! bg-ink p-2 shadow-[0_24px_60px_rgba(0,0,0,.45)]">
+              <nav className="grid text-[15px] font-semibold text-on-ink-muted" aria-label="Mobile navigation">
                 {navItems.map((item) => (
                   <a
                     key={item.href}
                     href={item.href}
                     onClick={closeMobileNav}
-                    className="rounded-[8px] px-3 py-3 transition-colors hover:bg-[#F5F9FF] hover:text-[#1877F2]">
+                    className="flex items-center justify-between rounded-2xl px-4 py-3 transition-colors hover:bg-ink-raised hover:text-on-ink">
                     {item.label}
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-ink-line" />
                   </a>
                 ))}
               </nav>
               <a
                 href="#download"
                 onClick={closeMobileNav}
-                className="mt-2 flex items-center justify-center rounded-[7px] bg-[#1877F2] px-4 py-3 text-[13px] font-bold text-white">
+                className="mt-2 flex h-12 items-center justify-center gap-2 rounded-full bg-lime px-4 text-[14px] font-bold text-on-lime hover:bg-lime-pressed">
                 Get the app
+                <ArrowRight size={16} />
               </a>
             </div>
           ) : null}

@@ -1,10 +1,17 @@
+import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { RetryButton } from "@/components/retry-button";
+import { Button, RouteDot, RouteLine, ScreenHeader } from "@/components/ui/kit";
+import { PressableScale, enter } from "@/components/ui/motion";
+import { Odometer } from "@/components/ui/odometer";
 import { Design } from "@/constants/design";
+import { themedStyles, useDesign } from "@/hooks/use-design";
+import { haptic } from "@/lib/haptics";
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
-import { useState, useCallback } from "react";
+import { useState, useCallback, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -14,7 +21,8 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import Animated from "react-native-reanimated";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   fetchMobileDriver,
@@ -23,15 +31,11 @@ import {
 } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const BLUE = Design.color.primary;
-const NAVY = "#16201B";
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
-
 type PickerMode = "date" | "time" | null;
+type FocusKey = "from" | "to" | "fare";
+
+/** Height of each From / To row in the route box. */
+const ROW = 70;
 
 function formatDate(value: Date) {
   return new Intl.DateTimeFormat("en-ZA", {
@@ -50,6 +54,8 @@ function formatTime(value: Date) {
 }
 
 export default function EditDriverTripScreen() {
+  const styles = useStyles();
+  const { dark, color: C } = useDesign();
   const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
@@ -70,6 +76,7 @@ export default function EditDriverTripScreen() {
   const [error, setError] = useState<string | null>(
     id ? null : "Trip reference is missing.",
   );
+  const [focus, setFocus] = useState<FocusKey | null>(null);
 
   useFocusEffect(
     useCallback(
@@ -143,7 +150,12 @@ export default function EditDriverTripScreen() {
     fareAmount > 0 &&
     fareAmount <= 10000;
 
+  function blur(key: FocusKey) {
+    setFocus((current) => (current === key ? null : current));
+  }
+
   function openPicker(mode: Exclude<PickerMode, null>) {
+    haptic.tap();
     setDraftDeparture(new Date(departureAt));
     setPickerMode(mode);
   }
@@ -204,292 +216,237 @@ export default function EditDriverTripScreen() {
   if (authLoading || loading) {
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <ActivityIndicator color={BLUE} />
-          <Text style={styles.stateTitle}>Loading trip</Text>
+        <View style={[styles.center, styles.loading]}>
+          <ActivityIndicator color={C.primary} />
+          <Text style={styles.loadingText}>Loading trip</Text>
         </View>
       </SafeAreaView>
     );
   }
 
   if (!session) {
-    return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <Text style={styles.stateTitle}>Sign in to edit this trip</Text>
-        </View>
-      </SafeAreaView>
-    );
+    return <StateCard icon="profile" title="Sign in to edit this trip" />;
   }
 
   if (!trip) {
     return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <Text style={styles.errorTitle}>Trip unavailable</Text>
-          <Text style={styles.stateText}>{error || "Trip not found."}</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.replace("/explore")}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.secondaryButtonText}>Back to Driver</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
+      <StateCard
+        icon="alert"
+        tone="danger"
+        title="Trip unavailable"
+        text={error || "Trip not found."}
+      >
+        <Button
+          label="Back to Driver"
+          variant="outline"
+          onPress={() => router.replace("/explore")}
+          style={styles.stateButton}
+        />
+      </StateCard>
     );
   }
 
   if (!editable) {
     return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <View style={styles.lockIcon}>
-            <Text style={styles.lockIconText}>!</Text>
-          </View>
-          <Text style={styles.stateTitle}>Trip details are locked</Text>
-          <Text style={styles.stateText}>
-            Boarding, completed and cancelled trips can no longer have their
-            route, departure, fare or capacity changed.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.back()}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.secondaryButtonText}>Back to trip</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
+      <StateCard
+        icon="lock"
+        tone="warning"
+        title="Trip details are locked"
+        text="Boarding, completed and cancelled trips can no longer have their route, departure, fare or capacity changed."
+      >
+        <Button
+          label="Back to trip"
+          variant="outline"
+          onPress={() => router.back()}
+          style={styles.stateButton}
+        />
+      </StateCard>
     );
   }
 
-  return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.page}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-          >
-            <Text style={styles.backText}>‹</Text>
-          </Pressable>
+  const minSeats = Math.max(1, trip.seatsBooked);
 
-          <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>EDIT DRIVER TRIP</Text>
-            <Text style={styles.title}>{trip.id}</Text>
+  return (
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.page}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <ScreenHeader onBack={() => router.back()} />
+
+          <Animated.View entering={enter(0)}>
+            <Text style={styles.eyebrow}>DRIVER MODE</Text>
+            <Text style={styles.title} accessibilityRole="header">
+              Edit trip
+            </Text>
+            <Text style={styles.subtitleRoute} numberOfLines={2}>
+              {trip.from} → {trip.to}
+            </Text>
             <Text style={styles.subtitle}>
               Update the trip before boarding begins.
             </Text>
-          </View>
-        </View>
+          </Animated.View>
 
-        <View style={styles.routeCard}>
-          <View style={styles.routeRail}>
-            <View style={styles.originDot} />
-            <View style={styles.routeLine} />
-            <View style={styles.destinationDot} />
-          </View>
-
-          <View style={styles.routeFields}>
-            <View style={styles.routeInputBlock}>
-              <Text style={styles.label}>Leaving from</Text>
-              <TextInput
-                value={from}
-                onChangeText={setFrom}
-                autoCapitalize="words"
-                style={styles.routeInput}
+          <Animated.View entering={enter(1)}>
+            <SectionLabel>Route & time</SectionLabel>
+            <View style={styles.card}>
+              <RouteFields
+                focused={focus === "from" || focus === "to" ? focus : null}
+                from={
+                  <TextInput
+                    accessibilityLabel="Leaving from"
+                    value={from}
+                    onChangeText={setFrom}
+                    onFocus={() => setFocus("from")}
+                    onBlur={() => blur("from")}
+                    autoCapitalize="words"
+                    style={styles.routeInput}
+                    selectionColor={C.primary}
+                    cursorColor={C.primary}
+                  />
+                }
+                to={
+                  <TextInput
+                    accessibilityLabel="Going to"
+                    value={to}
+                    onChangeText={setTo}
+                    onFocus={() => setFocus("to")}
+                    onBlur={() => blur("to")}
+                    autoCapitalize="words"
+                    style={styles.routeInput}
+                    selectionColor={C.primary}
+                    cursorColor={C.primary}
+                  />
+                }
               />
+
+              <View style={styles.tiles}>
+                <DateTile
+                  icon="calendar"
+                  label="Date"
+                  value={formatDate(departureAt)}
+                  onPress={() => openPicker("date")}
+                />
+                <DateTile
+                  icon="clock"
+                  label="Time"
+                  value={formatTime(departureAt)}
+                  onPress={() => openPicker("time")}
+                />
+              </View>
+
+              {departureAt.getTime() <= now ? (
+                <View style={styles.warning}>
+                  <AppIcon name="warning" size={17} color={C.warning} />
+                  <Text style={styles.warningText}>
+                    Departure must remain in the future.
+                  </Text>
+                </View>
+              ) : null}
             </View>
+          </Animated.View>
 
-            <View style={styles.routeDivider} />
+          <Animated.View entering={enter(2)}>
+            <SectionLabel>Seats & fare</SectionLabel>
+            <View style={styles.card}>
+              <View style={styles.seatRow}>
+                <View style={styles.flex}>
+                  <Text style={styles.rowTitle}>Seat capacity</Text>
+                  <Text style={styles.rowHint}>
+                    {trip.seatsBooked} seat{trip.seatsBooked === 1 ? "" : "s"}{" "}
+                    already booked
+                  </Text>
+                </View>
+                <Stepper
+                  value={seats}
+                  decreaseDisabled={seats <= minSeats}
+                  increaseDisabled={seats >= 8}
+                  onDecrease={() =>
+                    setSeats((value) =>
+                      Math.max(Math.max(1, trip.seatsBooked), value - 1),
+                    )
+                  }
+                  onIncrease={() => setSeats((value) => Math.min(8, value + 1))}
+                />
+              </View>
 
-            <View style={styles.routeInputBlock}>
-              <Text style={styles.label}>Going to</Text>
-              <TextInput
-                value={to}
-                onChangeText={setTo}
-                autoCapitalize="words"
-                style={styles.routeInput}
-              />
+              <View style={styles.cardDivider} />
+
+              <Text style={styles.rowTitle}>Fare per seat</Text>
+              <Text style={styles.rowHint}>Applies to future bookings</Text>
+              <View
+                style={[styles.money, focus === "fare" && styles.moneyFocused]}
+              >
+                <Text style={styles.currency}>R</Text>
+                <TextInput
+                  accessibilityLabel="Fare per seat"
+                  value={fare}
+                  onChangeText={(value) =>
+                    setFare(value.replace(/[^0-9.]/g, "").slice(0, 7))
+                  }
+                  onFocus={() => setFocus("fare")}
+                  onBlur={() => blur("fare")}
+                  keyboardType="decimal-pad"
+                  style={styles.moneyInput}
+                  selectionColor={C.primary}
+                  cursorColor={C.primary}
+                />
+                <Text style={styles.moneySuffix}>per seat</Text>
+              </View>
             </View>
-          </View>
-        </View>
+          </Animated.View>
 
-        <Text style={styles.sectionLabel}>WHEN</Text>
-        <View style={styles.scheduleRow}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => openPicker("date")}
-            style={({ pressed }) => [
-              styles.scheduleCard,
-              pressed && styles.schedulePressed,
-            ]}
-          >
-            <Text style={styles.scheduleIcon}>◷</Text>
-            <View>
-              <Text style={styles.cardLabel}>Date</Text>
-              <Text style={styles.cardValue}>{formatDate(departureAt)}</Text>
+          <Animated.View entering={enter(3)} style={styles.notice}>
+            <View style={styles.noticeIcon}>
+              <AppIcon name="people" size={17} color={C.primary} />
             </View>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => openPicker("time")}
-            style={({ pressed }) => [
-              styles.scheduleCard,
-              pressed && styles.schedulePressed,
-            ]}
-          >
-            <Text style={styles.scheduleIcon}>◴</Text>
-            <View>
-              <Text style={styles.cardLabel}>Time</Text>
-              <Text style={styles.cardValue}>{formatTime(departureAt)}</Text>
-            </View>
-          </Pressable>
-        </View>
-
-        <Text style={styles.sectionLabel}>SEATS & FARE</Text>
-        <View style={styles.commercialCard}>
-          <View style={styles.commercialTop}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cardLabel}>Seat capacity</Text>
-              <Text style={styles.cardHint}>
-                {trip.seatsBooked} seat{trip.seatsBooked === 1 ? "" : "s"}{" "}
-                already booked
+            <View style={styles.flex}>
+              <Text style={styles.noticeTitle}>Existing bookings stay linked</Text>
+              <Text style={styles.noticeText}>
+                Changing the route or departure updates the shared trip for current
+                passengers. Existing paid booking amounts are not recalculated.
               </Text>
             </View>
+          </Animated.View>
 
-            <View style={styles.stepper}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={seats <= Math.max(1, trip.seatsBooked)}
-                onPress={() =>
-                  setSeats((value) =>
-                    Math.max(Math.max(1, trip.seatsBooked), value - 1),
-                  )
-                }
-                style={({ pressed }) => [
-                  styles.stepButton,
-                  seats <= Math.max(1, trip.seatsBooked) && styles.stepDisabled,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.stepText}>−</Text>
-              </Pressable>
+          <Animated.View entering={enter(4)}>
+            <TripTicket
+              eyebrow="Updated trip"
+              status={trip.status}
+              from={from.trim() || null}
+              to={to.trim() || null}
+              when={`${formatDate(departureAt)} · ${formatTime(departureAt)}`}
+              rows={[{ label: "Seats", value: `${seats} seats` }]}
+              fare={fareAmount > 0 ? `R${fareAmount}` : "R—"}
+            />
+          </Animated.View>
+        </ScrollView>
 
-              <Text style={styles.stepValue}>{seats}</Text>
-
-              <Pressable
-                accessibilityRole="button"
-                disabled={seats >= 8}
-                onPress={() => setSeats((value) => Math.min(8, value + 1))}
-                style={({ pressed }) => [
-                  styles.stepButton,
-                  seats >= 8 && styles.stepDisabled,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.stepText}>+</Text>
-              </Pressable>
-            </View>
-          </View>
-
-          <View style={styles.cardDivider} />
-
-          <View style={styles.fareRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cardLabel}>Fare per seat</Text>
-              <Text style={styles.cardHint}>Applies to future bookings</Text>
-            </View>
-
-            <View style={styles.moneyField}>
-              <Text style={styles.currency}>R</Text>
-              <TextInput
-                value={fare}
-                onChangeText={(value) =>
-                  setFare(value.replace(/[^0-9.]/g, "").slice(0, 7))
-                }
-                keyboardType="decimal-pad"
-                style={styles.moneyInput}
-              />
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.notice}>
-          <Text style={styles.noticeTitle}>Existing bookings stay linked</Text>
-          <Text style={styles.noticeText}>
-            Changing the route or departure updates the shared trip for current
-            passengers. Existing paid booking amounts are not recalculated.
-          </Text>
-        </View>
-
-        <View style={styles.summaryCard}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.summaryLabel}>UPDATED TRIP</Text>
-            <Text style={styles.summaryRoute}>
-              {from.trim()} → {to.trim()}
-            </Text>
-            <Text style={styles.summaryMeta}>
-              {formatDate(departureAt)} · {formatTime(departureAt)} · {seats}{" "}
-              seats
-            </Text>
-          </View>
-          <View style={styles.summaryFare}>
-            <Text style={styles.summaryFareValue}>
-              {fareAmount > 0 ? `R${fareAmount}` : "R—"}
-            </Text>
-            <Text style={styles.summaryFareLabel}>per seat</Text>
-          </View>
-        </View>
-
-        {departureAt.getTime() <= now ? (
-          <View style={styles.warning}>
-            <Text style={styles.warningText}>
-              Departure must remain in the future.
-            </Text>
-          </View>
-        ) : null}
-
-        {error ? (
-          <View style={styles.error}>
-            <>
-              <Text style={styles.errorText}>{error}</Text>
+        <StickyFooter>
+          {error ? (
+            <View style={styles.alert}>
+              <View style={styles.noticeHead}>
+                <AppIcon name="alert" size={18} color={C.danger} />
+                <Text style={styles.alertText}>{error}</Text>
+              </View>
               <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
-            </>
-          </View>
-        ) : null}
-
-        <Pressable
-          accessibilityRole="button"
-          disabled={!valid || saving}
-          onPress={() => void save()}
-          style={({ pressed }) => [
-            styles.saveButton,
-            (!valid || saving) && styles.saveButtonDisabled,
-            pressed && valid && !saving && styles.savePressed,
-          ]}
-        >
-          {saving ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.saveButtonText}>Save trip changes</Text>
-          )}
-        </Pressable>
-      </ScrollView>
+            </View>
+          ) : null}
+          <Button
+            label="Save trip changes"
+            arrow
+            loading={saving}
+            disabled={!valid}
+            onPress={() => void save()}
+          />
+        </StickyFooter>
+      </KeyboardAvoidingView>
 
       {Platform.OS === "ios" && pickerMode ? (
         <Modal
@@ -501,6 +458,7 @@ export default function EditDriverTripScreen() {
           <View style={styles.modalBackdrop}>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Close"
               style={StyleSheet.absoluteFill}
               onPress={() => setPickerMode(null)}
             />
@@ -509,7 +467,7 @@ export default function EditDriverTripScreen() {
               <View style={styles.sheetHandle} />
 
               <View style={styles.sheetHeader}>
-                <View>
+                <View style={styles.flex}>
                   <Text style={styles.sheetEyebrow}>
                     {pickerMode === "date"
                       ? "DEPARTURE DATE"
@@ -527,7 +485,7 @@ export default function EditDriverTripScreen() {
                   onPress={confirmIosPicker}
                   style={({ pressed }) => [
                     styles.doneButton,
-                    pressed && styles.pressed,
+                    pressed && styles.donePressed,
                   ]}
                 >
                   <Text style={styles.doneButtonText}>Done</Text>
@@ -550,8 +508,8 @@ export default function EditDriverTripScreen() {
                     pickerMode === "date" ? new Date(now) : undefined
                   }
                   is24Hour
-                  accentColor={BLUE}
-                  themeVariant="light"
+                  accentColor={C.primary}
+                  themeVariant={dark ? "dark" : "light"}
                   locale="en_ZA"
                   timeZoneName="Africa/Johannesburg"
                   style={styles.nativePicker}
@@ -591,391 +549,731 @@ export default function EditDriverTripScreen() {
           presentation="dialog"
           minimumDate={pickerMode === "date" ? new Date(now) : undefined}
           is24Hour
-          accentColor={BLUE}
+          accentColor={C.primary}
         />
       ) : null}
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
-  page: {
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 36,
+/* ---------- Form pieces (kept in step with driver-publish.tsx) ---------- */
+
+function SectionLabel({ children }: { children: string }) {
+  const styles = useStyles();
+  return (
+    <Text style={styles.sectionLabel} accessibilityRole="header">
+      {children.toUpperCase()}
+    </Text>
+  );
+}
+
+/** From / to inputs in one field-coloured box, joined by a route rail. */
+function RouteFields({
+  focused,
+  from,
+  to,
+}: {
+  focused: "from" | "to" | null;
+  from: ReactNode;
+  to: ReactNode;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.routeBox, focused && styles.routeBoxFocused]}>
+      <View style={styles.routeRow}>
+        <View style={styles.routeMarker}>
+          <RouteDot kind="origin" />
+        </View>
+        <View style={styles.routeCopy}>
+          <Text
+            style={[
+              styles.routeLabel,
+              focused === "from" && styles.routeLabelFocused,
+            ]}
+          >
+            Leaving from
+          </Text>
+          {from}
+        </View>
+      </View>
+      <View style={styles.routeDivider} />
+      <View style={styles.routeRow}>
+        <View style={styles.routeMarker}>
+          <RouteDot kind="destination" />
+        </View>
+        <View style={styles.routeCopy}>
+          <Text
+            style={[
+              styles.routeLabel,
+              focused === "to" && styles.routeLabelFocused,
+            ]}
+          >
+            Going to
+          </Text>
+          {to}
+        </View>
+      </View>
+      <View pointerEvents="none" style={styles.routeRail} />
+    </View>
+  );
+}
+
+/** Date or time button that opens the picker. */
+function DateTile({
+  icon,
+  label,
+  value,
+  onPress,
+}: {
+  icon: AppIconName;
+  label: string;
+  value: string;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  const { color: C } = useDesign();
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={`Departure ${label.toLowerCase()}, ${value}`}
+      onPress={onPress}
+      style={styles.tile}
+    >
+      <View style={styles.tileIcon}>
+        <AppIcon name={icon} size={18} color={C.primary} />
+      </View>
+      <View style={styles.tileCopy}>
+        <Text style={styles.tileLabel}>{label}</Text>
+        <Text style={styles.tileValue} numberOfLines={1}>
+          {value}
+        </Text>
+      </View>
+    </PressableScale>
+  );
+}
+
+/** Seat stepper: round minus / plus buttons on a field pill with the count in the middle. */
+function Stepper({
+  value,
+  decreaseDisabled,
+  increaseDisabled,
+  onDecrease,
+  onIncrease,
+}: {
+  value: number;
+  decreaseDisabled: boolean;
+  increaseDisabled: boolean;
+  onDecrease: () => void;
+  onIncrease: () => void;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={styles.stepper}>
+      <StepButton
+        icon="minus"
+        accessibilityLabel="Remove a seat"
+        disabled={decreaseDisabled}
+        onPress={onDecrease}
+      />
+      <View style={styles.stepValue}>
+        <Odometer
+          value={String(value)}
+          height={30}
+          style={styles.stepNumber}
+          accessibilityLabel={value + (value === 1 ? " seat" : " seats")}
+        />
+      </View>
+      <StepButton
+        icon="plus"
+        accessibilityLabel="Add a seat"
+        disabled={increaseDisabled}
+        onPress={onIncrease}
+      />
+    </View>
+  );
+}
+
+function StepButton({
+  icon,
+  accessibilityLabel,
+  disabled,
+  onPress,
+}: {
+  icon: AppIconName;
+  accessibilityLabel: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  const { color: C } = useDesign();
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => {
+        haptic.select();
+        onPress();
+      }}
+      style={[styles.stepButton, disabled && styles.stepDisabled]}
+    >
+      <AppIcon name={icon} size={18} color={C.text} />
+    </PressableScale>
+  );
+}
+
+/** Ink ticket that sums up the trip as it will be saved. */
+function TripTicket({
+  eyebrow,
+  status,
+  from,
+  to,
+  when,
+  rows,
+  fare,
+}: {
+  eyebrow: string;
+  status?: string;
+  from: string | null;
+  to: string | null;
+  when: string;
+  rows: { label: string; value: string }[];
+  fare: string;
+}) {
+  const styles = useStyles();
+  const { color: C } = useDesign();
+  return (
+    <View style={styles.ticket}>
+      <View style={styles.ticketTop}>
+        <View style={styles.ticketHead}>
+          <View style={styles.ticketEyebrow}>
+            <AppIcon name="ticket" size={15} color={C.lime} />
+            <Text style={styles.ticketEyebrowText}>{eyebrow}</Text>
+          </View>
+          {status ? (
+            <View style={styles.ticketPill}>
+              <Text style={styles.ticketPillText}>{status}</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.ticketRoute}>
+          <View style={styles.ticketStop}>
+            <View style={styles.ticketMarker}>
+              <RouteDot kind="origin" onInk />
+            </View>
+            <Text
+              style={[styles.ticketCity, !from && styles.ticketCityEmpty]}
+              numberOfLines={1}
+            >
+              {from ?? "Leaving from"}
+            </Text>
+          </View>
+          <View style={styles.ticketMarker}>
+            <RouteLine height={16} onInk />
+          </View>
+          <View style={styles.ticketStop}>
+            <View style={styles.ticketMarker}>
+              <RouteDot kind="destination" onInk />
+            </View>
+            <Text
+              style={[styles.ticketCity, !to && styles.ticketCityEmpty]}
+              numberOfLines={1}
+            >
+              {to ?? "Going to"}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.ticketWhen}>
+          <AppIcon name="calendar" size={15} color={C.onInkMuted} />
+          <Text style={styles.ticketWhenText}>{when}</Text>
+        </View>
+      </View>
+      <Perforation />
+      <View style={styles.ticketBottom}>
+        {rows.map((row) => (
+          <View key={row.label} style={styles.ticketRow}>
+            <Text style={styles.ticketRowLabel}>{row.label}</Text>
+            <Text style={styles.ticketRowValue} numberOfLines={1}>
+              {row.value}
+            </Text>
+          </View>
+        ))}
+        <View style={styles.ticketDivider} />
+        <View style={styles.ticketRow}>
+          <Text style={styles.ticketRowLabel}>Fare per seat</Text>
+          <Text style={styles.ticketFare}>{fare}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Ticket tear line: two notches cut into the card with a dashed rule between them. */
+function Perforation() {
+  const styles = useStyles();
+  return (
+    <View
+      style={styles.perforation}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View style={[styles.notch, styles.notchLeft]} />
+      <View style={styles.dashes} />
+      <View style={[styles.notch, styles.notchRight]} />
+    </View>
+  );
+}
+
+/** Action bar pinned under the scroll view, above the home indicator. */
+function StickyFooter({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}>
+      <View style={styles.footerInner}>{children}</View>
+    </View>
+  );
+}
+
+/** Centred card for signed-out, unavailable and locked states. */
+function StateCard({
+  icon,
+  tone = "lime",
+  title,
+  text,
+  children,
+}: {
+  icon: AppIconName;
+  tone?: "lime" | "warning" | "danger";
+  title: string;
+  text?: string;
+  children?: ReactNode;
+}) {
+  const styles = useStyles();
+  const { color: C } = useDesign();
+  const iconColor =
+    tone === "danger" ? C.danger : tone === "warning" ? C.warning : C.primary;
+  return (
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.center}>
+        <Animated.View entering={enter(0)} style={styles.stateCard}>
+          <View
+            style={[
+              styles.stateIcon,
+              tone === "danger" && styles.stateIconDanger,
+              tone === "warning" && styles.stateIconWarning,
+            ]}
+          >
+            <AppIcon name={icon} size={26} color={iconColor} />
+          </View>
+          <Text style={styles.stateTitle} accessibilityRole="header">
+            {title}
+          </Text>
+          {text ? <Text style={styles.stateText}>{text}</Text> : null}
+          {children}
+        </Animated.View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
+  page: { ...Design.page, paddingBottom: 28 },
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 20,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
   },
-  pressed: { opacity: 0.72 },
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 28,
-  },
-  stateTitle: {
-    color: TEXT,
-    fontSize: 18,
-    fontWeight: "600",
-    marginTop: 12,
-    flexShrink: 1,
-  },
-  stateText: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: "center",
-    marginTop: 6,
-    maxWidth: 320,
-    flexShrink: 1,
-  },
-  errorTitle: {
-    color: "#B42318",
-    fontSize: 18,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  lockIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: "#FFF1F0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  lockIconText: {
-    color: "#B42318",
-    fontSize: 20,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 20,
-    minHeight: 48,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: {
-    color: TEXT,
-    fontSize: 30,
-    lineHeight: 44,
-    marginTop: -3,
-    flexShrink: 1,
-  },
+  loading: { alignItems: "center", gap: 12 },
+  loadingText: { color: C.muted, fontSize: 15, fontWeight: "600" },
+
+  // Header
   eyebrow: {
-    color: BLUE,
+    color: C.primary,
     fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1.1,
-    flexShrink: 1,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    marginTop: 14,
   },
   title: {
-    color: TEXT,
-    fontSize: 26,
-    fontWeight: "600",
-    marginTop: 2,
-    flexShrink: 1,
+    color: C.text,
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: "800",
+    letterSpacing: -1.1,
+    marginTop: 6,
   },
-  subtitle: {
-    color: MUTED,
-    fontSize: 14,
-    marginTop: 3,
-    flexShrink: 1,
+  subtitleRoute: {
+    color: C.text,
+    fontSize: 15,
     lineHeight: 21,
+    fontWeight: "700",
+    letterSpacing: -0.2,
+    marginTop: 6,
   },
-  routeCard: {
-    flexDirection: "row",
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
+  subtitle: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 2 },
+  sectionLabel: {
+    color: C.muted,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginTop: 26,
+    marginBottom: 10,
+    marginLeft: 4,
+  },
+
+  card: {
     padding: 16,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  cardDivider: { height: 1, backgroundColor: C.divider, marginVertical: 16 },
+
+  // From / to box
+  routeBox: {
+    borderRadius: 20,
+    backgroundColor: C.field,
+    borderWidth: 1.5,
+    borderColor: "transparent",
+  },
+  routeBoxFocused: { borderColor: C.mark, backgroundColor: C.surface },
+  routeRow: {
+    height: ROW,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+  },
+  routeMarker: { width: 24, alignItems: "center" },
+  routeCopy: { flex: 1, marginLeft: 10 },
+  routeLabel: { color: C.muted, fontSize: 12, lineHeight: 16, fontWeight: "700" },
+  routeLabelFocused: { color: C.primary },
+  routeInput: {
+    height: 40,
+    color: C.text,
+    fontSize: 17,
+    fontWeight: "700",
+    padding: 0,
+    ...Platform.select({ web: { outlineStyle: "none" } as object }),
+  },
+  routeDivider: {
+    height: 1,
+    marginLeft: 48,
+    marginRight: 14,
+    backgroundColor: C.border,
   },
   routeRail: {
-    width: 24,
-    alignItems: "center",
-    paddingTop: 19,
-    paddingBottom: 19,
+    position: "absolute",
+    left: 25,
+    top: ROW / 2 + 10,
+    height: ROW - 19,
+    width: 0,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: C.placeholder,
+    opacity: 0.5,
   },
-  originDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: "#9AA29D",
-  },
-  routeLine: {
-    width: 1,
+
+  // Date and time
+  tiles: { flexDirection: "row", gap: 10, marginTop: 10 },
+  tile: {
     flex: 1,
-    backgroundColor: "#D8DCD3",
-    marginVertical: 4,
-  },
-  destinationDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: BLUE,
-  },
-  routeFields: { flex: 1 },
-  routeInputBlock: {
-    minHeight: 58,
-    justifyContent: "center",
-    paddingLeft: 8,
-  },
-  routeDivider: { height: 1, backgroundColor: LINE },
-  label: { color: MUTED, fontSize: 12, fontWeight: "600", flexShrink: 1 },
-  routeInput: {
-    minHeight: 52,
-    color: TEXT,
-    fontSize: 15,
-    fontWeight: "600",
-    paddingVertical: 0,
-    paddingHorizontal: 0,
-    marginTop: 2,
-    flexShrink: 1,
-  },
-  sectionLabel: {
-    color: MUTED,
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1,
-    marginTop: 22,
-    marginBottom: 8,
-    flexShrink: 1,
-  },
-  scheduleRow: { flexDirection: "row", gap: 10 },
-  scheduleCard: {
-    flex: 1,
-    minHeight: 70,
+    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
-    paddingHorizontal: 13,
+    paddingHorizontal: 12,
     paddingVertical: 10,
+    borderRadius: 18,
+    backgroundColor: C.field,
   },
-  schedulePressed: {
-    borderColor: "#D4FF3A",
-    backgroundColor: "#F7F8F3",
+  tileIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  scheduleIcon: { color: BLUE, fontSize: 17, fontWeight: "600", flexShrink: 1 },
-  cardLabel: { color: MUTED, fontSize: 12, fontWeight: "600", flexShrink: 1 },
-  cardValue: {
-    color: TEXT,
-    fontSize: 14,
-    fontWeight: "600",
-    marginTop: 4,
-    flexShrink: 1,
+  tileCopy: { flex: 1 },
+  tileLabel: { color: C.muted, fontSize: 12, fontWeight: "700" },
+  tileValue: {
+    color: C.text,
+    fontSize: 16,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    marginTop: 2,
+    fontVariant: ["tabular-nums"],
   },
-  cardHint: { color: MUTED, fontSize: 14, marginTop: 3, flexShrink: 1 },
-  commercialCard: {
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
-    paddingHorizontal: 15,
-  },
-  commercialTop: {
-    minHeight: 68,
+  warning: {
+    marginTop: 12,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 18,
+    backgroundColor: C.warningSoft,
   },
-  cardDivider: { height: 1, backgroundColor: LINE },
-  fareRow: {
-    minHeight: 72,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
+  warningText: { flex: 1, color: C.warning, fontSize: 13, lineHeight: 19, fontWeight: "700" },
+
+  // Seats and fare
+  seatRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  rowTitle: { color: C.text, fontSize: 15, fontWeight: "700" },
+  rowHint: { color: C.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
   stepper: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 12,
-    overflow: "hidden",
-    backgroundColor: "#F8F9F5",
-    height: 44,
+    gap: 4,
+    padding: 4,
+    borderRadius: Design.radius.pill,
+    backgroundColor: C.field,
   },
   stepButton: {
     width: 44,
     height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: C.surface,
+  },
+  stepDisabled: { opacity: 0.35 },
+  stepValue: { minWidth: 36, alignItems: "center" },
+  stepNumber: {
+    color: C.text,
+    fontSize: 24,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+  },
+  money: {
+    marginTop: 12,
+    minHeight: 60,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    borderRadius: Design.radius.control,
+    backgroundColor: C.field,
+    borderWidth: 1.5,
+    borderColor: "transparent",
+  },
+  moneyFocused: { borderColor: C.mark, backgroundColor: C.surface },
+  currency: { color: C.muted, fontSize: 22, fontWeight: "800" },
+  moneyInput: {
+    flex: 1,
+    minWidth: 0,
+    height: 56,
+    color: C.text,
+    fontSize: 24,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+    padding: 0,
+    fontVariant: ["tabular-nums"],
+    ...Platform.select({ web: { outlineStyle: "none" } as object }),
+  },
+  moneySuffix: { color: C.muted, fontSize: 13, fontWeight: "600" },
+
+  // Notice
+  notice: {
+    marginTop: 14,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    padding: 16,
+    borderRadius: 20,
+    backgroundColor: C.limeSoft,
+  },
+  noticeIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-  stepDisabled: { opacity: 0.3 },
-  stepText: { color: TEXT, fontSize: 19, fontWeight: "600", flexShrink: 1 },
-  stepValue: {
-    minWidth: 34,
-    textAlign: "center",
-    color: TEXT,
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
+  noticeTitle: { color: C.text, fontSize: 14, fontWeight: "800", letterSpacing: -0.2 },
+  noticeText: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 2 },
+  noticeHead: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+
+  // Ink ticket
+  ticket: {
+    marginTop: 26,
+    borderRadius: 28,
+    backgroundColor: C.ink,
+    overflow: "hidden",
+    borderWidth: t.dark ? 1 : 0,
+    borderColor: C.border,
+    boxShadow: t.shadow.float,
   },
-  moneyField: {
-    minWidth: 98,
-    height: 42,
+  ticketTop: { padding: 22, paddingBottom: 18 },
+  ticketHead: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: LINE,
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  ticketEyebrow: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },
+  ticketEyebrowText: {
+    color: C.onInkMuted,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  ticketPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Design.radius.pill,
+    backgroundColor: C.inkRaised,
+  },
+  ticketPillText: { color: C.lime, fontSize: 12, fontWeight: "700" },
+  ticketRoute: { marginTop: 18 },
+  ticketStop: { flexDirection: "row", alignItems: "center", gap: 14 },
+  ticketMarker: { width: 14, alignItems: "center" },
+  ticketCity: {
+    flex: 1,
+    color: C.onInk,
+    fontSize: 20,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+  },
+  ticketCityEmpty: { color: C.onInkMuted, fontWeight: "700" },
+  ticketWhen: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 16 },
+  ticketWhenText: { color: C.onInkMuted, fontSize: 13, fontVariant: ["tabular-nums"] },
+  perforation: { flexDirection: "row", alignItems: "center" },
+  notch: {
+    width: 22,
+    height: 22,
     borderRadius: 11,
-    backgroundColor: "#F8F9F5",
-    paddingHorizontal: 10,
+    backgroundColor: C.background,
   },
-  currency: { color: TEXT, fontSize: 14, fontWeight: "600", flexShrink: 1 },
-  moneyInput: {
-    width: 62,
-    height: 52,
-    color: TEXT,
-    fontSize: 15,
-    fontWeight: "600",
-    paddingHorizontal: 6,
+  notchLeft: { marginLeft: -11 },
+  notchRight: { marginRight: -11 },
+  dashes: {
+    flex: 1,
+    height: 0,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: C.inkLine,
+    marginHorizontal: 6,
+  },
+  ticketBottom: { padding: 22, paddingTop: 14 },
+  ticketRow: {
+    minHeight: 36,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  ticketRowLabel: { color: C.onInkMuted, fontSize: 13 },
+  ticketRowValue: {
     flexShrink: 1,
+    color: C.onInk,
+    fontSize: 15,
+    fontWeight: "700",
+    textAlign: "right",
   },
-  notice: {
-    marginTop: 16,
-    backgroundColor: Design.color.primarySoft,
-    borderRadius: Design.radius.card,
-    padding: 16,
+  ticketDivider: { height: 1, backgroundColor: C.inkLine, marginVertical: 8 },
+  ticketFare: {
+    color: C.lime,
+    fontSize: 26,
+    fontWeight: "800",
+    letterSpacing: -0.8,
+    fontVariant: ["tabular-nums"],
   },
-  noticeTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  noticeText: {
-    color: MUTED,
+
+  // Sticky footer
+  footer: {
+    paddingTop: 12,
+    backgroundColor: C.surface,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+    boxShadow: t.shadow.float,
+  },
+  footerInner: {
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
+    paddingHorizontal: 20,
+    gap: 10,
+  },
+  alert: { padding: 14, borderRadius: 18, backgroundColor: C.dangerSoft },
+  alertText: { flex: 1, color: C.danger, fontSize: 14, lineHeight: 20, fontWeight: "600" },
+
+  // Gate states
+  stateCard: {
+    alignItems: "center",
+    padding: 24,
+    paddingTop: 30,
+    borderRadius: 28,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  stateIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+  },
+  stateIconDanger: { backgroundColor: C.dangerSoft },
+  stateIconWarning: { backgroundColor: C.warningSoft },
+  stateTitle: {
+    color: C.text,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: "800",
+    letterSpacing: -0.6,
+    textAlign: "center",
+  },
+  stateText: {
+    color: C.muted,
     fontSize: 14,
     lineHeight: 21,
-    marginTop: 4,
-    flexShrink: 1,
+    textAlign: "center",
+    marginTop: 8,
+    maxWidth: 300,
   },
-  summaryCard: {
-    marginTop: 16,
-    flexDirection: "row",
-    gap: 12,
-    backgroundColor: NAVY,
-    borderRadius: Design.radius.card,
-    padding: 16,
-  },
-  summaryLabel: {
-    color: "#D4FF3A",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.9,
-    flexShrink: 1,
-  },
-  summaryRoute: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    marginTop: 5,
-    flexShrink: 1,
-  },
-  summaryMeta: { color: "#9AA39D", fontSize: 12, marginTop: 5, flexShrink: 1 },
-  summaryFare: { alignItems: "flex-end" },
-  summaryFareValue: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  summaryFareLabel: {
-    color: "#8A948E",
-    fontSize: 12,
-    marginTop: 2,
-    flexShrink: 1,
-  },
-  warning: {
-    marginTop: 12,
-    backgroundColor: "#FFFAEB",
-    borderWidth: 1,
-    borderColor: "#FEDF89",
-    borderRadius: 12,
-    padding: 11,
-  },
-  warningText: {
-    color: "#B54708",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  error: {
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: "#FECACA",
-    backgroundColor: "#FFF8F7",
-    borderRadius: Design.radius.card,
-    padding: 16,
-  },
-  errorText: { color: "#B42318", fontSize: 14, lineHeight: 21, flexShrink: 1 },
-  saveButton: {
-    marginTop: 18,
-    minHeight: 52,
-    borderRadius: 13,
-    backgroundColor: BLUE,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  saveButtonDisabled: { backgroundColor: "#C5D0CA" },
-  savePressed: { opacity: 0.86, transform: [{ scale: 0.995 }] },
-  saveButtonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  secondaryButton: {
-    marginTop: 18,
-    minWidth: 180,
-    minHeight: 52,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: SURFACE,
-    paddingVertical: 10,
-  },
-  secondaryButtonText: {
-    color: BLUE,
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
+  stateButton: { alignSelf: "stretch", marginTop: 22 },
+
+  // iOS picker sheet
   modalBackdrop: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(8,12,10, 0.38)",
+    backgroundColor: t.dark ? "rgba(0, 0, 0, 0.6)" : "rgba(12, 13, 11, 0.45)",
   },
   sheet: {
-    backgroundColor: SURFACE,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 18,
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
+    backgroundColor: C.surface,
+    borderTopLeftRadius: Design.radius.sheet,
+    borderTopRightRadius: Design.radius.sheet,
+    borderWidth: t.dark ? 1 : 0,
+    borderBottomWidth: 0,
+    borderColor: C.border,
+    paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 26,
+    paddingBottom: 34,
+    boxShadow: t.shadow.float,
   },
   sheetHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "#D3D7CF",
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: C.border,
     alignSelf: "center",
     marginBottom: 14,
   },
@@ -986,34 +1284,30 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   sheetEyebrow: {
-    color: BLUE,
+    color: C.primary,
     fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1,
-    flexShrink: 1,
+    fontWeight: "800",
+    letterSpacing: 1.2,
   },
   sheetTitle: {
-    color: TEXT,
-    fontSize: 20,
-    fontWeight: "600",
+    color: C.text,
+    fontSize: 22,
+    fontWeight: "800",
+    letterSpacing: -0.6,
     marginTop: 3,
-    flexShrink: 1,
   },
   doneButton: {
-    minWidth: 68,
-    minHeight: 52,
-    borderRadius: 10,
-    backgroundColor: BLUE,
+    minWidth: 84,
+    minHeight: 48,
+    paddingHorizontal: 20,
+    borderRadius: Design.radius.pill,
+    backgroundColor: C.lime,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 10,
+    boxShadow: t.shadow.button,
   },
-  doneButtonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
+  donePressed: { backgroundColor: C.limePressed },
+  doneButtonText: { color: C.onLime, fontSize: 15, fontWeight: "800" },
   nativePickerWrap: {
     marginTop: 14,
     minHeight: 250,
@@ -1022,4 +1316,4 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   nativePicker: { width: "100%", minHeight: 240 },
-});
+}));

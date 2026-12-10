@@ -1,26 +1,23 @@
-import { RetryButton } from "@/components/retry-button";
-import { Design } from "@/constants/design";
-import { useMemo, useState, useCallback } from "react";
-import { useRouter, useFocusEffect } from "expo-router";
+import { AppIcon } from "@/components/app-icon";
 import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+  Badge,
+  Button,
+  ScreenHeader,
+  SectionHeader,
+  type BadgeTone,
+} from "@/components/ui/kit";
+import { Skeleton, enter } from "@/components/ui/motion";
+import { EarningsBars } from "@/components/earnings-bars";
+import { Design, VOLT } from "@/constants/design";
+import { themedStyles, useColors } from "@/hooks/use-design";
+import { useState, useCallback } from "react";
+import { useRouter, useFocusEffect } from "expo-router";
+import { ScrollView, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { DriverEarnings, fetchDriverEarnings } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
-
-const GREEN = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
 
 function dateLabel(value: string) {
   return new Intl.DateTimeFormat("en-ZA", {
@@ -30,7 +27,28 @@ function dateLabel(value: string) {
   }).format(new Date(value));
 }
 
+/** Payout statuses shown with the kit's Badge tones. */
+function payoutTone(status: string): BadgeTone {
+  const value = status.toLowerCase();
+  if (["paid", "settled", "completed", "complete"].includes(value))
+    return "success";
+  if (
+    ["failed", "cancelled", "canceled", "reversed", "refunded", "rejected"].includes(
+      value,
+    )
+  )
+    return "danger";
+  if (["processing", "pending", "queued", "in review"].includes(value))
+    return "warning";
+  return "neutral";
+}
+
+/** Height of the tallest bar in the monthly chart. */
+const CHART_HEIGHT = 132;
+
 export default function EarningsScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
   const { session } = usePassengerAuth();
@@ -69,235 +87,300 @@ export default function EarningsScreen() {
     ),
   );
 
-  const max = useMemo(
-    () => Math.max(1, ...(data?.chart.map((item) => item.amountCents) ?? [1])),
-    [data],
-  );
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.page}>
-        <Header title="Earnings" onBack={() => router.back()} />
+      <ScrollView
+        contentContainerStyle={styles.page}
+        showsVerticalScrollIndicator={false}
+      >
+        <ScreenHeader onBack={() => router.back()} />
+        <Animated.View entering={enter(0)}>
+          <Text style={styles.eyebrow}>DRIVER · EARNINGS</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            Earnings
+          </Text>
+          <Text style={styles.subtitle}>
+            Paid bookings from your trips, month by month.
+          </Text>
+        </Animated.View>
         {loading ? (
-          <View style={styles.state}>
-            <ActivityIndicator color={GREEN} />
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel="Loading earnings"
+          >
+            <Skeleton style={styles.skeletonHero} />
+            <Skeleton style={styles.skeletonChart} />
+            <Skeleton style={styles.skeletonLabel} />
+            <Skeleton style={styles.skeletonList} />
           </View>
         ) : error ? (
-          <View style={styles.error}>
-            <>
-              <Text style={styles.errorText}>{error}</Text>
-              <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
-            </>
-          </View>
+          <Animated.View entering={enter(1)} style={styles.stateCard}>
+            <View style={styles.stateIcon}>
+              <AppIcon name="wallet" size={24} color={C.primary} />
+            </View>
+            <Text style={styles.stateTitle}>Earnings unavailable</Text>
+            <Text style={styles.stateText}>{error}</Text>
+            <Button
+              label="Try again"
+              variant="outline"
+              onPress={() => setRetryVersion((v) => v + 1)}
+              style={styles.stateButton}
+            />
+          </Animated.View>
         ) : data ? (
           <>
-            <Text style={styles.label}>Total Earnings</Text>
-            <Text style={styles.total}>{data.total}</Text>
-            <Text style={styles.meta}>{data.thisMonth} this month</Text>
-            <View style={styles.chartCard}>
-              <View style={styles.chart}>
-                {data.chart.map((item) => (
-                  <View key={item.label} style={styles.barWrap}>
-                    <View
-                      style={[
-                        styles.bar,
-                        { height: Math.max(4, (100 * item.amountCents) / max) },
-                      ]}
-                    />
-                  </View>
-                ))}
+            <Animated.View entering={enter(1)} style={styles.hero}>
+              <View style={styles.heroTop}>
+                <View style={styles.heroIcon}>
+                  <AppIcon name="wallet" size={18} color={C.lime} />
+                </View>
+                <Text style={styles.heroLabel}>Total earnings</Text>
               </View>
-              <View style={styles.months}>
-                {data.chart.map((item) => (
-                  <Text key={item.label} style={styles.month}>
-                    {item.label}
-                  </Text>
-                ))}
-              </View>
-            </View>
-            <Text style={styles.sectionTitle}>Recent Payouts</Text>
-            {data.payouts.length ? (
-              <View style={styles.list}>
-                {data.payouts.map((p, index) => (
-                  <View
-                    key={p.reference}
-                    style={[
-                      styles.row,
-                      index < data.payouts.length - 1 && styles.border,
-                    ]}
-                  >
-                    <View>
-                      <Text style={styles.date}>{dateLabel(p.createdAt)}</Text>
-                      <Text style={styles.route}>{p.route}</Text>
-                    </View>
-                    <View style={{ alignItems: "flex-end" }}>
-                      <Text style={styles.amount}>{p.amount}</Text>
-                      <Text style={styles.completed}>{p.status}</Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <View style={styles.state}>
-                <Text style={styles.emptyTitle}>No settled earnings yet</Text>
-                <Text style={styles.emptyText}>
-                  Completed paid bookings from your trips will appear here.
+              <Text
+                style={styles.total}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                accessibilityLabel={`Total earnings ${data.total}`}
+              >
+                {data.total}
+              </Text>
+              <View style={styles.monthPill}>
+                <AppIcon name="trend" size={15} color={C.lime} />
+                <Text style={styles.monthPillText} numberOfLines={1}>
+                  {data.thisMonth} this month
                 </Text>
               </View>
-            )}
+            </Animated.View>
+
+            <Animated.View entering={enter(2)} style={styles.chartCard}>
+              <View style={styles.chartHead}>
+                <Text style={styles.chartTitle}>Monthly earnings</Text>
+                <Text style={styles.chartNote}>
+                  Last {data.chart.length} months
+                </Text>
+              </View>
+              <View style={styles.chart}>
+                <EarningsBars chart={data.chart} height={CHART_HEIGHT} />
+              </View>
+            </Animated.View>
+
+            <Animated.View entering={enter(3)}>
+              <SectionHeader title="Recent payouts" />
+              {data.payouts.length ? (
+                <View style={styles.list}>
+                  {data.payouts.map((p, index) => (
+                    <View key={p.reference}>
+                      <View
+                        style={styles.row}
+                        accessible
+                        accessibilityLabel={`${p.route}, ${dateLabel(p.createdAt)}, ${p.amount}, ${p.status}`}
+                      >
+                        <View style={styles.rowIcon}>
+                          <AppIcon name="receipt" size={18} color={C.primary} />
+                        </View>
+                        <View style={styles.flex}>
+                          <Text style={styles.route} numberOfLines={2}>
+                            {p.route}
+                          </Text>
+                          <Text style={styles.date} numberOfLines={1}>
+                            {dateLabel(p.createdAt)} · {p.reference}
+                          </Text>
+                        </View>
+                        <View style={styles.rowEnd}>
+                          <Text style={styles.amount} numberOfLines={1}>
+                            {p.amount}
+                          </Text>
+                          <Badge label={p.status} tone={payoutTone(p.status)} />
+                        </View>
+                      </View>
+                      {index < data.payouts.length - 1 ? (
+                        <View style={styles.divider} />
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <View style={styles.stateCard}>
+                  <View style={styles.stateIcon}>
+                    <AppIcon name="receipt" size={24} color={C.primary} />
+                  </View>
+                  <Text style={styles.stateTitle}>No settled earnings yet</Text>
+                  <Text style={styles.stateText}>
+                    Completed paid bookings from your trips will appear here.
+                  </Text>
+                </View>
+              )}
+            </Animated.View>
           </>
         ) : null}
       </ScrollView>
     </SafeAreaView>
   );
 }
-function Header({ title, onBack }: { title: string; onBack: () => void }) {
-  return (
-    <View style={styles.header}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        onPress={onBack}
-        style={styles.back}
-      >
-        <Text style={styles.backText}>‹</Text>
-      </Pressable>
-      <Text style={styles.title}>{title}</Text>
-      <View style={{ width: 38 }} />
-    </View>
-  );
-}
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
-  page: {
-    padding: 24,
-    paddingBottom: 40,
-    width: "100%",
-    maxWidth: 600,
-    alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 12,
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  page: Design.page,
+  flex: { flex: 1 },
+
+  eyebrow: {
+    color: C.primary,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    marginTop: 14,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    minHeight: 48,
+  title: {
+    color: C.text,
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: "800",
+    letterSpacing: -1.1,
+    marginTop: 4,
   },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
+  subtitle: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 4 },
+
+  // Lime hero: the total.
+  hero: {
+    marginTop: 22,
+    padding: 20,
+    borderRadius: 28,
+    overflow: "hidden",
+    backgroundColor: C.lime,
+    backgroundImage: VOLT,
+    boxShadow: t.shadow.button,
+  },
+  heroTop: { flexDirection: "row", alignItems: "center", gap: 10 },
+  heroIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.onLime,
     alignItems: "center",
     justifyContent: "center",
   },
-  backText: {
-    color: TEXT,
-    fontSize: 29,
-    lineHeight: 43,
-    marginTop: -3,
-    flexShrink: 1,
-  },
-  title: { color: TEXT, fontSize: 26, fontWeight: "600", flexShrink: 1 },
-  label: { color: MUTED, fontSize: 12, marginTop: 22, flexShrink: 1 },
+  heroLabel: { color: C.onLime, fontSize: 14, fontWeight: "700" },
   total: {
-    color: TEXT,
-    fontSize: 27,
-    fontWeight: "600",
-    letterSpacing: -0.5,
-    marginTop: 3,
-    flexShrink: 1,
+    color: C.onLime,
+    fontSize: 42,
+    lineHeight: 50,
+    fontWeight: "800",
+    letterSpacing: -1.6,
+    marginTop: 16,
+    fontVariant: ["tabular-nums"],
   },
-  meta: { color: MUTED, fontSize: 12, marginTop: 2, flexShrink: 1 },
+  monthPill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Design.radius.pill,
+    backgroundColor: C.onLime,
+  },
+  monthPillText: { color: C.lime, fontSize: 13, fontWeight: "700" },
+
+  // Monthly bar chart.
   chartCard: {
     marginTop: 14,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
+    padding: 18,
     borderRadius: Design.radius.card,
-    padding: 16,
-  },
-  chart: {
-    height: 120,
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-  },
-  barWrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "flex-end",
-    height: 110,
-  },
-  bar: { width: 18, borderRadius: 6, backgroundColor: GREEN },
-  months: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 8,
-  },
-  month: {
-    flex: 1,
-    textAlign: "center",
-    color: MUTED,
-    fontSize: 14,
-    flexShrink: 1,
-  },
-  sectionTitle: {
-    color: TEXT,
-    fontSize: 18,
-    fontWeight: "600",
-    marginTop: 22,
-    marginBottom: 8,
-    flexShrink: 1,
-  },
-  list: {
-    backgroundColor: SURFACE,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
-    overflow: "hidden",
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
   },
-  row: {
-    minHeight: 64,
-    padding: 12,
+  chartHead: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "baseline",
     justifyContent: "space-between",
     gap: 12,
   },
-  border: { borderBottomWidth: 1, borderBottomColor: LINE },
-  date: { color: TEXT, fontSize: 14, fontWeight: "600", flexShrink: 1 },
-  route: { color: MUTED, fontSize: 15, marginTop: 3, flexShrink: 1 },
-  amount: { color: TEXT, fontSize: 24, fontWeight: "600", flexShrink: 1 },
-  completed: {
-    color: "#027A48",
-    fontSize: 14,
-    marginTop: 3,
-    fontWeight: "600",
-    flexShrink: 1,
+  chartTitle: { color: C.text, fontSize: 16, fontWeight: "800", letterSpacing: -0.3 },
+  chartNote: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  chart: { marginTop: 14 },
+
+  // Payout receipts.
+  list: {
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+    overflow: "hidden",
   },
-  state: {
-    minHeight: 180,
+  row: {
+    minHeight: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  rowIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: C.field,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
   },
-  emptyTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  emptyText: {
-    color: MUTED,
-    fontSize: 14,
-    textAlign: "center",
-    marginTop: 4,
-    flexShrink: 1,
+  route: { color: C.text, fontSize: 15, fontWeight: "700" },
+  date: { color: C.muted, fontSize: 13, marginTop: 3 },
+  rowEnd: { alignItems: "flex-end", gap: 6 },
+  amount: {
+    color: C.text,
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+    fontVariant: ["tabular-nums"],
   },
-  error: {
-    marginTop: 16,
+  divider: { height: 1, marginLeft: 68, backgroundColor: C.divider },
+
+  // Error and empty states.
+  stateCard: {
+    marginTop: 22,
+    alignItems: "center",
+    paddingHorizontal: 22,
+    paddingVertical: 28,
     borderRadius: Design.radius.card,
-    backgroundColor: "#FFF1F0",
-    padding: 16,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
   },
-  errorText: { color: "#B42318", fontSize: 14, flexShrink: 1 },
-});
+  stateIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    marginBottom: 16,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stateTitle: {
+    color: C.text,
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+    textAlign: "center",
+  },
+  stateText: {
+    color: C.muted,
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: 6,
+    textAlign: "center",
+    maxWidth: 300,
+  },
+  stateButton: { alignSelf: "stretch", marginTop: 20 },
+
+  // Loading placeholders.
+  skeletonHero: { height: 178, borderRadius: 28, marginTop: 22 },
+  skeletonChart: { height: 236, borderRadius: Design.radius.card, marginTop: 14 },
+  skeletonLabel: { width: 150, height: 18, borderRadius: 9, marginTop: 30 },
+  skeletonList: { height: 220, borderRadius: Design.radius.card, marginTop: 14 },
+}));

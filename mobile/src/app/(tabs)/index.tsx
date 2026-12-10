@@ -17,7 +17,6 @@ import {
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 import { routeIdeas, routeKey, summarizeRoutes } from "@/lib/routes";
 import { distanceToTown, useCurrentCity } from "@/lib/location";
-import { LightOnly } from "@/providers/appearance-provider";
 
 /** Rides leaving within this distance of the person count as local. */
 const LOCAL_KM = 60;
@@ -231,9 +230,7 @@ function PassengerHomeScreen() {
 export default function HomeScreen() {
   const { mode } = useTravelMode();
   return mode === "driver" ? (
-    <LightOnly>
-      <DriverDashboard />
-    </LightOnly>
+    <DriverDashboard />
   ) : (
     <PassengerHomeScreen />
   );

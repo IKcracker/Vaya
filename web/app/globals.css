@@ -7,27 +7,73 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-jakarta), Arial, Helvetica, sans-serif;
+  --font-display: var(--font-anton), Impact, "Arial Narrow", sans-serif;
   --color-border: var(--border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --radius-lg: var(--radius);
 }
 
-:root {
-  --background: #FFFFFF;
-  --foreground: #050505;
-  --primary: #1877F2;
-  --primary-foreground: #FFFFFF;
-  --border: #E4E6EB;
-  --radius: 0.5rem;
+/*
+ * Volt: the same look as the Vaya app. Ink (near-black) is the voice, neon lime is the accent.
+ * - lime: fills only (buttons, selected states, highlights). Never as text on white.
+ * - olive: accent text, links and icons on light surfaces (6.1:1).
+ * - mark: the accent as thin lines, dots and rings on light surfaces.
+ * - On ink, lime is readable as text.
+ */
+@theme {
+  --color-lime: #D4FF3A;
+  --color-lime-pressed: #C2EE24;
+  --color-lime-soft: #EDFAC8;
+  --color-on-lime: #0B0B0C;
+  --color-olive: #4D6B00;
+  --color-olive-dark: #3B5200;
+  --color-mark: #679100;
+
+  --color-ink: #0B0B0C;
+  --color-ink-card: #161618;
+  --color-ink-raised: #1F1F22;
+  --color-ink-line: #2E302C;
+  --color-on-ink: #FFFFFF;
+  --color-on-ink-muted: #A9ABA4;
+
+  --color-canvas: #F4F5F1;
+  --color-surface: #FFFFFF;
+  --color-field: #EDEEE9;
+  --color-body: #0C0D0B;
+  --color-muted: #5E6058;
+  --color-faint: #686A62;
+  --color-line: #E3E4DE;
+  --color-divider: #EEEFEA;
+
+  --color-success: #1E7A45;
+  --color-success-soft: #E6F5EA;
+  --color-warning: #A14A06;
+  --color-warning-soft: #FFF3E0;
+  --color-danger: #B42318;
+  --color-danger-soft: #FEF1EF;
 }
 
-* { box-sizing: border-box; border-color: var(--border); }
-html { scroll-behavior: smooth; font-family: var(--font-jakarta), Arial, Helvetica, sans-serif; background: var(--background); }
-body { margin: 0; background: var(--background); color: var(--foreground); }
-button, input { font: inherit; }
-button { cursor: pointer; }
+:root {
+  --background: #F4F5F1;
+  --foreground: #0C0D0B;
+  --primary: #D4FF3A;
+  --primary-foreground: #0B0B0C;
+  --border: #E3E4DE;
+  --radius: 0.875rem;
+  --volt: radial-gradient(circle at 100% 0%, rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(135deg, #E4FF6B 0%, #D4FF3A 45%, #BDF01C 100%);
+}
+
+/* Element defaults live in the base layer so Tailwind utilities (border-ink-line, text-sm,
+   font-bold…) can override them. Unlayered rules would beat every utility. */
+@layer base {
+  * { box-sizing: border-box; border-color: var(--border); }
+  html { scroll-behavior: smooth; font-family: var(--font-jakarta), Arial, Helvetica, sans-serif; background: var(--background); }
+  body { margin: 0; background: var(--background); color: var(--foreground); }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+}
 
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(18px); }
@@ -48,13 +94,45 @@ button { cursor: pointer; }
 }
 
 ::selection {
-  background: #D9E8FB;
-  color: #101828;
+  background: #D4FF3A;
+  color: #0B0B0C;
 }
 
 :where(a, button, summary):focus-visible {
-  outline: 3px solid rgba(24, 119, 242, 0.35);
+  outline: 3px solid #679100;
   outline-offset: 3px;
+}
+
+/* On ink the darker green would disappear, so the ring turns lime. */
+:where(.bg-ink, .bg-ink-card, [data-surface="ink"]) :where(a, button, summary):focus-visible {
+  outline-color: #D4FF3A;
+}
+
+/* Volt helpers shared by the landing page and the admin dashboard. In the components layer so a
+   utility next to them (text-[9px], leading-none…) still wins. */
+@layer components {
+  .bg-volt {
+    background: var(--volt);
+  }
+
+  .font-display {
+    font-family: var(--font-anton), Impact, "Arial Narrow", sans-serif;
+    font-weight: 400;
+    letter-spacing: .005em;
+    line-height: .92;
+    text-transform: uppercase;
+  }
+
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 section[id] {
@@ -159,8 +237,8 @@ section[id] {
 
 .interactive-card:hover {
   transform: translateY(-3px);
-  border-color: #C7DAF7;
-  box-shadow: 0 18px 44px rgba(16, 24, 40, .08);
+  border-color: #C9D99A;
+  box-shadow: 0 18px 44px rgba(11, 11, 12, .08);
 }
 
 .route-row {
@@ -170,7 +248,7 @@ section[id] {
 }
 
 .route-row:hover {
-  background: #F8FBFF;
+  background: #F7FAEC;
   transform: translateX(3px);
 }
 
@@ -199,7 +277,7 @@ section[id] {
 }
 
 .header-elevated {
-  box-shadow: 0 10px 30px rgba(16, 24, 40, .07);
+  box-shadow: 0 10px 30px rgba(11, 11, 12, .18);
 }
 
 @media (max-width: 639px) {
@@ -249,14 +327,14 @@ section[id] {
   bottom: -7px;
   height: 2px;
   border-radius: 999px;
-  background: #1877F2;
+  background: #D4FF3A;
   transform: scaleX(0);
   transform-origin: center;
   transition: transform .22s cubic-bezier(.2,.7,.2,1);
 }
 
 .nav-link:hover {
-  color: #1877F2;
+  color: #FFFFFF;
 }
 
 .nav-link:hover::after {

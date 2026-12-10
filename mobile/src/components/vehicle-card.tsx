@@ -1,13 +1,11 @@
-import { SymbolView } from "expo-symbols";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Design } from "@/constants/design";
+import { themedStyles, useColors } from "@/hooks/use-design";
 import type { MobileDriverVehicle } from "@/lib/auth";
+import { AppIcon } from "./app-icon";
+import { Badge, type BadgeTone } from "./ui/kit";
+import { PressableScale } from "./ui/motion";
+
 type Props = {
   vehicle: MobileDriverVehicle;
   busy?: boolean;
@@ -18,117 +16,147 @@ type Props = {
   onPrimary?: () => void;
   onRemove?: () => void;
 };
+
+/** Vehicle status → badge colour. Approved is green; rejected or suspended is red; the rest wait. */
+function vehicleTone(status: string): BadgeTone {
+  if (status === "Approved") return "success";
+  if (status === "Rejected" || status === "Suspended") return "danger";
+  return "warning";
+}
+
+/** One vehicle: name, plate, status, verification progress and its actions. */
 export function VehicleCard({
   vehicle,
-  busy,
-  disabled,
+  busy = false,
+  disabled = false,
   onVerify,
   onEdit,
   onManage,
   onPrimary,
   onRemove,
 }: Props) {
+  const styles = useStyles();
+  const C = useColors();
   const approved = vehicle.status === "Approved";
-  const attention = ["Rejected", "Suspended"].includes(vehicle.status);
-  const statusColor = approved ? "#1E7A45" : attention ? "#B42318" : "#9A6700";
-  const statusBackground = approved
-    ? "#E6F5EA"
-    : attention
-      ? "#FFF1F0"
-      : "#FFFAEB";
+  const name = `${vehicle.make} ${vehicle.model}`;
+  const verification = vehicle.verification;
+  const ratio =
+    verification && verification.requiredCount > 0
+      ? Math.min(1, verification.approvedRequiredCount / verification.requiredCount)
+      : null;
+  const verifyLabel = approved ? "View documents" : "Complete verification";
+  const secondary = onEdit ?? onManage;
+
   return (
     <View style={styles.card}>
-      <View style={styles.top}>
-        <View style={styles.icon}>
-          <SymbolView
-            name={{
-              ios: "car",
-              android: "directions_car",
-              web: "directions_car",
-            }}
-            tintColor={Design.color.primary}
-            size={30}
-          />
+      <View style={styles.cardTop}>
+        <View style={[styles.tile, approved && styles.tileAccent]}>
+          <AppIcon name="car" size={20} color={approved ? C.primary : C.text} />
         </View>
-        <View style={styles.heading}>
-          <Text style={styles.name}>
-            {vehicle.make} {vehicle.model}
+        <View style={styles.flex}>
+          <Text style={styles.cardTitle} numberOfLines={1}>
+            {name}
           </Text>
-          <Text style={styles.meta}>
+          <Text style={styles.cardMeta}>
             {vehicle.year} · {vehicle.color}
           </Text>
         </View>
-        {busy ? <ActivityIndicator color={Design.color.primary} /> : null}
+        {busy ? <ActivityIndicator color={C.primary} /> : null}
+        <Badge label={vehicle.status} tone={vehicleTone(vehicle.status)} />
       </View>
-      <View style={styles.details}>
-        <View style={styles.plate}>
-          <Text style={styles.plateLabel}>REGISTRATION</Text>
-          <Text style={styles.registration}>{vehicle.registration}</Text>
-        </View>
-        <View style={[styles.status, { backgroundColor: statusBackground }]}>
-          <Text style={[styles.statusText, { color: statusColor }]}>
-            {vehicle.status}
+
+      <View style={styles.plateRow}>
+        <View style={styles.plate} accessible accessibilityLabel={`Registration ${vehicle.registration}`}>
+          <Text style={styles.plateText} numberOfLines={1}>
+            {vehicle.registration}
           </Text>
         </View>
-      </View>
-      {vehicle.isPrimary ? (
-        <Text style={styles.primary}>Primary vehicle</Text>
-      ) : null}
-      <View style={styles.verification}>
-        <Text style={styles.verificationTitle}>Vehicle verification</Text>
-        <Text style={styles.verificationText}>
-          {vehicle.checks ||
-            "Upload your registration and roadworthy documents to begin verification."}
-        </Text>
-      </View>
-      <View style={styles.actions}>
-        <Pressable
-          disabled={disabled}
-          accessibilityRole="button"
-          onPress={onVerify}
-          style={styles.verify}
-        >
-          <Text style={styles.verifyText}>
-            {approved ? "View documents" : "Complete verification"}
-          </Text>
-        </Pressable>
-        {onEdit || onManage ? (
-          <Pressable
-            disabled={disabled}
-            accessibilityRole="button"
-            onPress={onEdit || onManage}
-            style={styles.secondary}
-          >
-            <Text style={styles.secondaryText}>
-              {onEdit ? "Edit" : "Manage"}
-            </Text>
-          </Pressable>
+        {vehicle.isPrimary ? (
+          <View style={styles.primaryTag}>
+            <AppIcon name="star" size={12} color={C.primary} />
+            <Text style={styles.primaryTagText}>Primary vehicle</Text>
+          </View>
         ) : null}
       </View>
+
+      <View style={styles.verification}>
+        <View style={styles.verificationHead}>
+          <Text style={styles.verificationTitle}>Vehicle verification</Text>
+          {verification ? (
+            <Text style={styles.verificationCount}>
+              {verification.approvedRequiredCount}/{verification.requiredCount} approved
+            </Text>
+          ) : null}
+        </View>
+        {ratio !== null ? (
+          <View style={styles.track} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={[styles.fill, { width: `${Math.round(ratio * 100)}%` }]} />
+          </View>
+        ) : null}
+        <Text style={styles.verificationText}>
+          {vehicle.checks || "Upload your registration and roadworthy documents to begin verification."}
+        </Text>
+      </View>
+
+      <View style={styles.actions}>
+        <PressableScale
+          scaleTo={0.97}
+          accessibilityRole="button"
+          accessibilityLabel={`${verifyLabel}, ${name}`}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          onPress={onVerify}
+          style={[styles.verifyButton, disabled && styles.disabled]}
+        >
+          <AppIcon name="document" size={17} color={C.primary} />
+          <Text style={styles.verifyText} numberOfLines={1}>
+            {verifyLabel}
+          </Text>
+        </PressableScale>
+        {secondary ? (
+          <PressableScale
+            scaleTo={0.97}
+            accessibilityRole="button"
+            accessibilityLabel={`${onEdit ? "Edit" : "Manage"} ${name}`}
+            accessibilityState={{ disabled }}
+            disabled={disabled}
+            onPress={secondary}
+            style={[styles.editButton, disabled && styles.disabled]}
+          >
+            {onEdit ? <AppIcon name="edit" size={16} color={C.text} /> : null}
+            <Text style={styles.editText}>{onEdit ? "Edit" : "Manage"}</Text>
+          </PressableScale>
+        ) : null}
+      </View>
+
       {onPrimary || onRemove ? (
-        <View style={styles.footer}>
+        <View style={styles.cardFooter}>
           {onPrimary && !vehicle.isPrimary ? (
             <Pressable
-              disabled={disabled}
               accessibilityRole="button"
+              accessibilityLabel={`Set ${name} as primary`}
+              accessibilityState={{ disabled }}
+              disabled={disabled}
               onPress={onPrimary}
-              style={styles.link}
+              style={({ pressed }) => [styles.link, (pressed || disabled) && styles.dim]}
             >
+              <AppIcon name="star" size={15} color={C.primary} />
               <Text style={styles.linkText}>Set as primary</Text>
             </Pressable>
           ) : (
-            <Text style={styles.note}>
-              {vehicle.isPrimary ? "Used by default for new rides" : ""}
-            </Text>
+            <Text style={styles.note}>{vehicle.isPrimary ? "Used by default for new rides" : ""}</Text>
           )}
           {onRemove ? (
             <Pressable
-              disabled={disabled}
               accessibilityRole="button"
+              accessibilityLabel={`Remove ${name}`}
+              accessibilityState={{ disabled }}
+              disabled={disabled}
               onPress={onRemove}
-              style={styles.link}
+              style={({ pressed }) => [styles.link, (pressed || disabled) && styles.dim]}
             >
-              <Text style={styles.remove}>Remove</Text>
+              <AppIcon name="trash" size={15} color={C.danger} />
+              <Text style={styles.removeText}>Remove</Text>
             </Pressable>
           ) : null}
         </View>
@@ -136,106 +164,37 @@ export function VehicleCard({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  card: {
-    padding: 20,
-    borderWidth: 1,
-    borderColor: Design.color.border,
-    borderRadius: 18,
-    backgroundColor: Design.color.background,
-    gap: 18,
-  },
-  top: { flexDirection: "row", gap: 14, alignItems: "center" },
-  icon: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: Design.color.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heading: { flex: 1 },
-  name: {
-    fontSize: 20,
-    lineHeight: 27,
-    fontWeight: "600",
-    color: Design.color.text,
-  },
-  meta: { fontSize: 14, color: Design.color.muted, marginTop: 4 },
-  details: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    flexWrap: "wrap",
-  },
-  plate: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: Design.color.border,
-    borderRadius: 8,
-    backgroundColor: Design.color.surface,
-  },
-  plateLabel: { fontSize: 12, letterSpacing: 1, color: Design.color.muted },
-  registration: {
-    fontSize: 16,
-    fontWeight: "600",
-    letterSpacing: 1,
-    color: Design.color.text,
-    marginTop: 4,
-  },
-  status: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  statusText: { fontSize: 12, fontWeight: "600" },
-  primary: { fontSize: 12, fontWeight: "600", color: Design.color.primary },
-  verification: {
-    borderTopWidth: 1,
-    borderTopColor: Design.color.border,
-    paddingTop: 16,
-  },
-  verificationTitle: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: Design.color.text,
-  },
-  verificationText: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: Design.color.muted,
-    marginTop: 6,
-  },
-  actions: { flexDirection: "row", gap: 10, flexWrap: "wrap" },
-  verify: {
-    flex: 1,
-    minWidth: 160,
-    minHeight: 48,
-    borderRadius: 10,
-    backgroundColor: Design.color.primarySoft,
-    padding: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  verifyText: { fontSize: 14, fontWeight: "600", color: Design.color.primary },
-  secondary: {
-    minWidth: 72,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Design.color.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryText: { fontSize: 14, fontWeight: "600", color: Design.color.text },
-  footer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
-    flexWrap: "wrap",
-  },
-  link: { minHeight: 44, justifyContent: "center" },
-  linkText: { fontSize: 13, color: Design.color.primary, fontWeight: "600" },
-  remove: { fontSize: 13, color: "#B42318" },
-  note: { fontSize: 12, color: Design.color.muted, flex: 1 },
-});
+
+const useStyles = themedStyles((C, t) => ({
+  flex: { flex: 1 },
+  card: { padding: 18, borderRadius: Design.radius.card, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, boxShadow: t.shadow.card },
+  cardTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+  tile: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.field, alignItems: "center", justifyContent: "center" },
+  tileAccent: { backgroundColor: C.limeSoft },
+  cardTitle: { color: C.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.4 },
+  cardMeta: { color: C.muted, fontSize: 13, marginTop: 2 },
+  plateRow: { marginTop: 14, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  plate: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: Design.radius.pill, backgroundColor: C.field, flexShrink: 1 },
+  plateText: { color: C.text, fontSize: 14, fontWeight: "800", letterSpacing: 1.6 },
+  primaryTag: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: Design.radius.pill, backgroundColor: C.limeSoft },
+  primaryTagText: { color: C.primary, fontSize: 12, fontWeight: "700" },
+  verification: { marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.divider, gap: 8 },
+  verificationHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  verificationTitle: { color: C.text, fontSize: 14, fontWeight: "700" },
+  verificationCount: { color: C.muted, fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  verificationText: { color: C.muted, fontSize: 13, lineHeight: 19 },
+  track: { height: 6, borderRadius: 3, backgroundColor: C.field, overflow: "hidden" },
+  fill: { height: "100%", borderRadius: 3, backgroundColor: C.lime },
+  actions: { marginTop: 16, flexDirection: "row", gap: 10 },
+  verifyButton: { flex: 1, minHeight: 48, paddingHorizontal: 16, borderRadius: Design.radius.pill, backgroundColor: C.limeSoft, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  verifyText: { color: C.primary, fontSize: 14, fontWeight: "700", flexShrink: 1 },
+  editButton: { minHeight: 48, minWidth: 92, paddingHorizontal: 18, borderRadius: Design.radius.pill, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  editText: { color: C.text, fontSize: 14, fontWeight: "700" },
+  cardFooter: { marginTop: 6, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" },
+  link: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
+  linkText: { color: C.primary, fontSize: 13, fontWeight: "700" },
+  removeText: { color: C.danger, fontSize: 13, fontWeight: "700" },
+  note: { flex: 1, color: C.muted, fontSize: 12.5 },
+  dim: { opacity: 0.6 },
+  disabled: { opacity: 0.45 },
+}));

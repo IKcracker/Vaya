@@ -1,5 +1,4 @@
 import { useTravelMode } from "@/providers/travel-mode-provider";
-import { LightOnly } from "@/providers/appearance-provider";
 import DriverRides from "../driver-rides";
 import { ScreenState } from "@/components/screen-state";
 import { AppIcon, type AppIconName } from "@/components/app-icon";
@@ -653,11 +652,8 @@ const useStyles = themedStyles((C, t) => ({
 
 export default function TripsScreen() {
   const { mode } = useTravelMode();
-  // Driver screens keep the light design whatever the appearance setting.
   return mode === "driver" ? (
-    <LightOnly>
-      <DriverRides embedded />
-    </LightOnly>
+    <DriverRides embedded />
   ) : (
     <PassengerTripsScreen />
   );

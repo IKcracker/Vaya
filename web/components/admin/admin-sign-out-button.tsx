@@ -31,7 +31,7 @@ export function AdminSignOutButton() {
       size="sm"
       onClick={() => void signOut()}
       disabled={submitting}
-      className="w-full justify-start text-[#667085] hover:text-[#B42318]">
+      className="w-full justify-start rounded-xl px-2.5 text-on-ink-muted hover:bg-ink-raised hover:text-[#FF8A80]">
       <LogOut />
       {submitting ? "Signing out..." : "Sign out"}
     </Button>

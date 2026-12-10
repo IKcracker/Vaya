@@ -23,7 +23,7 @@ const headers = {
 function message(status: number, title: string, text: string) {
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Vaya</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#F3F6FC;color:#112340}main{max-width:340px;padding:24px;text-align:center}p{color:#4A5A72;line-height:1.5}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#F4F5F1;color:#0C0D0B}main{max-width:340px;padding:28px 24px;text-align:center;background:#FFF;border:1px solid #E3E4DE;border-radius:24px}p{color:#5E6058;line-height:1.5}</style>
 </head><body><main><h1 style="font-size:22px">${title}</h1><p>${text}</p></main></body></html>`,
     { status, headers }
   );

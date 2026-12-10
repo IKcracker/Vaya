@@ -7,7 +7,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 const C = Design.color;
 // iOS 26+ draws its own glass tab bar and ignores backgroundColor, so the bar
 // can only be ink (with lime accents) on older iOS and on Android. It is
-// ink for drivers and in dark mode, and white for passengers in light mode.
+// ink in dark mode and white in light mode, for passengers and drivers alike.
 const systemGlass =
   Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 26;
 
@@ -21,7 +21,7 @@ export default function AppTabs() {
       </View>
     );
   const driving = mode === "driver";
-  const dark = !systemGlass && (driving || scheme === "dark");
+  const dark = !systemGlass && scheme === "dark";
   // On the ink bar the selected tab is simply lime; on the white bar (Android) it sits on a soft lime pill.
   const selectedIcon = dark ? C.lime : C.ink;
   return (

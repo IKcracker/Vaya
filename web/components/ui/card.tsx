@@ -5,7 +5,7 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card"
-      className={cn("rounded-xl border border-[#E4E7EC] bg-white text-[#101828] shadow-[0_1px_2px_rgba(16,24,40,.03)]", className)}
+      className={cn("rounded-3xl border border-line bg-surface text-body shadow-[0_1px_2px_rgba(11,11,12,.04)]", className)}
       {...props}
     />
   );
@@ -16,11 +16,11 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card-title" className={cn("font-semibold tracking-[-.02em]", className)} {...props} />;
+  return <div data-slot="card-title" className={cn("font-extrabold tracking-[-.02em]", className)} {...props} />;
 }
 
 function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card-description" className={cn("text-sm text-[#667085]", className)} {...props} />;
+  return <div data-slot="card-description" className={cn("text-sm text-muted", className)} {...props} />;
 }
 
 function CardContent({ className, ...props }: React.ComponentProps<"div">) {

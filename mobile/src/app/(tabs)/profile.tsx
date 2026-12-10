@@ -8,7 +8,6 @@ import { Design } from "@/constants/design";
 import { themedStyles, useColors } from "@/hooks/use-design";
 import { haptic } from "@/lib/haptics";
 import { initials } from "@/lib/trip-format";
-import { LightOnly } from "@/providers/appearance-provider";
 import { Image } from "expo-image";
 import { useState, useCallback } from "react";
 import { useRouter, useFocusEffect, type Href } from "expo-router";
@@ -476,9 +475,7 @@ const useStyles = themedStyles((C, t) => ({
 export default function ProfileScreen() {
   const { mode } = useTravelMode();
   return mode === "driver" ? (
-    <LightOnly>
-      <DriverProfile embedded />
-    </LightOnly>
+    <DriverProfile embedded />
   ) : (
     <PassengerProfileScreen />
   );

@@ -1,19 +1,24 @@
+import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { VehicleCard } from "@/components/vehicle-card";
 import { RetryButton } from "@/components/retry-button";
+import { Button, IconButton, ScreenHeader } from "@/components/ui/kit";
+import { Skeleton, enter } from "@/components/ui/motion";
 import { Design } from "@/constants/design";
+import { themedStyles, useColors } from "@/hooks/use-design";
 import { useRouter, useFocusEffect } from "expo-router";
-import { useState, useCallback } from "react";
+import { useState, useCallback, type ReactNode } from "react";
 import {
-  ActivityIndicator,
   Alert,
-  Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import Animated from "react-native-reanimated";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import {
   createDriverVehicle,
@@ -26,13 +31,6 @@ import {
 } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
-const BLUE = Design.color.primary;
-const BG = Design.color.background;
-const SURFACE = "#FFFFFF";
-const TEXT = Design.color.text;
-const MUTED = Design.color.muted;
-const LINE = Design.color.border;
-
 type VehicleDraft = {
   make: string;
   model: string;
@@ -40,6 +38,8 @@ type VehicleDraft = {
   registration: string;
   color: string;
 };
+
+type FieldKey = keyof VehicleDraft;
 
 const EMPTY: VehicleDraft = {
   make: "",
@@ -50,6 +50,8 @@ const EMPTY: VehicleDraft = {
 };
 
 export default function DriverVehicleScreen() {
+  const styles = useStyles();
+  const C = useColors();
   const [retryVersion, setRetryVersion] = useState(0);
   const router = useRouter();
   const { session } = usePassengerAuth();
@@ -61,6 +63,7 @@ export default function DriverVehicleScreen() {
   const [saving, setSaving] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [focus, setFocus] = useState<FieldKey | null>(null);
 
   const vehicles = driver?.vehicles ?? [];
   const approvedCount = vehicles.filter(
@@ -211,26 +214,37 @@ export default function DriverVehicleScreen() {
     }
   }
 
+  function blur(key: FieldKey) {
+    setFocus((current) => (current === key ? null : current));
+  }
+
   if (!session) {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.center}>
-          <Text style={styles.title}>Sign in required</Text>
-          <Text style={styles.muted}>
-            Sign in to manage your driver vehicles.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              router.replace({
-                pathname: "/auth",
-                params: { next: "/driver-vehicle" },
-              })
-            }
-            style={styles.primary}
-          >
-            <Text style={styles.primaryText}>Sign in</Text>
-          </Pressable>
+          <Animated.View entering={enter(0)} style={styles.gateCard}>
+            <View style={styles.gateGlow} pointerEvents="none" />
+            <View style={styles.gateIcon}>
+              <AppIcon name="car" size={26} color={C.primary} />
+            </View>
+            <Text style={styles.gateTitle} accessibilityRole="header">
+              Sign in required
+            </Text>
+            <Text style={styles.gateText}>
+              Sign in to manage your driver vehicles.
+            </Text>
+            <Button
+              label="Sign in"
+              arrow
+              onPress={() =>
+                router.replace({
+                  pathname: "/auth",
+                  params: { next: "/driver-vehicle" },
+                })
+              }
+              style={styles.gateButton}
+            />
+          </Animated.View>
         </View>
       </SafeAreaView>
     );
@@ -239,58 +253,59 @@ export default function DriverVehicleScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
-          <ActivityIndicator color={BLUE} />
+        <View
+          style={styles.page}
+          accessible
+          accessibilityLabel="Loading vehicles"
+        >
+          <ScreenHeader onBack={() => router.back()} />
+          <Skeleton style={styles.skeletonEyebrow} />
+          <Skeleton style={styles.skeletonTitle} />
+          <Skeleton style={styles.skeletonText} />
+          <Skeleton style={styles.skeletonStats} />
+          <Skeleton style={styles.skeletonCard} />
+          <Skeleton style={styles.skeletonCard} />
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <ScrollView
+        style={styles.flex}
         contentContainerStyle={styles.page}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            style={styles.back}
-          >
-            <Text style={styles.backText}>‹</Text>
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>DRIVER VEHICLES</Text>
-            <Text style={styles.title}>Your vehicles</Text>
-            <Text style={styles.muted}>
-              Add every car you may use on Vaya. Each vehicle is verified
-              separately.
-            </Text>
-          </View>
-        </View>
+        <ScreenHeader onBack={() => router.back()} />
 
-        <View style={styles.countRow}>
-          <Text style={styles.countLabel}>My vehicles</Text>
-          <Text style={styles.countMeta}>
-            {vehicles.length} total · {approvedCount} approved
+        <Animated.View entering={enter(0)} style={styles.intro}>
+          <Text style={styles.eyebrow}>DRIVER · VEHICLES</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            Your vehicles
           </Text>
-        </View>
+          <Text style={styles.subtitle}>
+            Add every car you may use on Vaya. Each vehicle is verified
+            separately.
+          </Text>
+        </Animated.View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push("/add-vehicle")}
-          style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+        <Animated.View
+          entering={enter(1)}
+          style={styles.stats}
+          accessible
+          accessibilityLabel={`My vehicles: ${vehicles.length} total, ${approvedCount} approved`}
         >
-          <Text style={styles.addPlus}>＋</Text>
-          <Text style={styles.addText}>Add vehicle</Text>
-        </Pressable>
+          <Stat icon="car" value={vehicles.length} label="My vehicles" />
+          <View style={styles.statDivider} />
+          <Stat icon="shield" value={approvedCount} label="Approved" />
+        </Animated.View>
 
         {showForm ? (
-          <View style={styles.formCard}>
+          <Animated.View entering={enter(0)} style={styles.formCard}>
             <View style={styles.formHeader}>
-              <View style={{ flex: 1 }}>
+              <View style={styles.flex}>
                 <Text style={styles.formTitle}>
                   {editing ? "Edit vehicle" : "Add vehicle"}
                 </Text>
@@ -298,44 +313,50 @@ export default function DriverVehicleScreen() {
                   Registration and roadworthy documents will need approval.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
+              <IconButton
+                icon="close"
+                tone="field"
+                size={40}
+                accessibilityLabel="Close vehicle form"
                 onPress={() => {
                   setShowForm(false);
                   setEditing(null);
                 }}
-                style={styles.closeButton}
-              >
-                <Text style={styles.closeText}>×</Text>
-              </Pressable>
+              />
             </View>
-            <Field label="Make">
+            <Field label="Make" icon="car" focused={focus === "make"}>
               <TextInput
                 accessibilityLabel="Toyota"
                 value={draft.make}
                 onChangeText={(value) =>
                   setDraft((current) => ({ ...current, make: value }))
                 }
+                onFocus={() => setFocus("make")}
+                onBlur={() => blur("make")}
                 style={styles.input}
                 placeholder="Toyota"
-                placeholderTextColor="#9AA29D"
+                placeholderTextColor={C.placeholder}
+                selectionColor={C.primary}
               />
             </Field>
-            <Field label="Model">
+            <Field label="Model" icon="tune" focused={focus === "model"}>
               <TextInput
                 accessibilityLabel="Corolla"
                 value={draft.model}
                 onChangeText={(value) =>
                   setDraft((current) => ({ ...current, model: value }))
                 }
+                onFocus={() => setFocus("model")}
+                onBlur={() => blur("model")}
                 style={styles.input}
                 placeholder="Corolla"
-                placeholderTextColor="#9AA29D"
+                placeholderTextColor={C.placeholder}
+                selectionColor={C.primary}
               />
             </Field>
             <View style={styles.twoColumns}>
-              <View style={{ flex: 1 }}>
-                <Field label="Year">
+              <View style={styles.flex}>
+                <Field label="Year" icon="calendar" focused={focus === "year"}>
                   <TextInput
                     accessibilityLabel="2022"
                     value={draft.year}
@@ -345,416 +366,476 @@ export default function DriverVehicleScreen() {
                         year: value.replace(/\D/g, "").slice(0, 4),
                       }))
                     }
+                    onFocus={() => setFocus("year")}
+                    onBlur={() => blur("year")}
                     keyboardType="number-pad"
                     style={styles.input}
                     placeholder="2022"
-                    placeholderTextColor="#9AA29D"
+                    placeholderTextColor={C.placeholder}
+                    selectionColor={C.primary}
                   />
                 </Field>
               </View>
-              <View style={{ flex: 1 }}>
-                <Field label="Colour">
+              <View style={styles.flex}>
+                <Field
+                  label="Colour"
+                  icon="appearance"
+                  focused={focus === "color"}
+                >
                   <TextInput
                     accessibilityLabel="White"
                     value={draft.color}
                     onChangeText={(value) =>
                       setDraft((current) => ({ ...current, color: value }))
                     }
+                    onFocus={() => setFocus("color")}
+                    onBlur={() => blur("color")}
                     style={styles.input}
                     placeholder="White"
-                    placeholderTextColor="#9AA29D"
+                    placeholderTextColor={C.placeholder}
+                    selectionColor={C.primary}
                   />
                 </Field>
               </View>
             </View>
-            <Field label="Registration number">
+            <Field
+              label="Registration number"
+              icon="document"
+              focused={focus === "registration"}
+            >
               <TextInput
                 accessibilityLabel="AB 12 CD GP"
                 value={draft.registration}
                 onChangeText={(value) =>
                   setDraft((current) => ({ ...current, registration: value }))
                 }
+                onFocus={() => setFocus("registration")}
+                onBlur={() => blur("registration")}
                 autoCapitalize="characters"
-                style={styles.input}
+                style={[styles.input, styles.plateInput]}
                 placeholder="AB 12 CD GP"
-                placeholderTextColor="#9AA29D"
+                placeholderTextColor={C.placeholder}
+                selectionColor={C.primary}
               />
             </Field>
-            <Pressable
-              accessibilityRole="button"
-              disabled={!valid || saving}
+            <Button
+              label={editing ? "Save and re-verify vehicle" : "Add vehicle"}
+              loading={saving}
+              disabled={!valid}
               onPress={() => void save()}
-              style={[styles.saveButton, (!valid || saving) && styles.disabled]}
-            >
-              {saving ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.saveButtonText}>
-                  {editing ? "Save and re-verify vehicle" : "Add vehicle"}
-                </Text>
-              )}
-            </Pressable>
-          </View>
+              style={styles.saveButton}
+            />
+          </Animated.View>
         ) : null}
 
         {error ? (
           <View style={styles.errorBox}>
-            <>
+            <View style={styles.errorRow}>
+              <AppIcon name="alert" size={18} color={C.danger} />
               <Text style={styles.errorText}>{error}</Text>
-              <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
-            </>
+            </View>
+            <RetryButton onPress={() => setRetryVersion((v) => v + 1)} />
           </View>
         ) : null}
 
+        <Animated.View entering={enter(2)}>
+          <Text style={styles.sectionLabel} accessibilityRole="header">
+            MY VEHICLES
+          </Text>
+        </Animated.View>
+
+        {vehicles.length === 0 && !error ? (
+          <Animated.View entering={enter(3)} style={styles.emptyCard}>
+            <View style={styles.emptyIcon}>
+              <AppIcon name="car" size={24} color={C.primary} />
+            </View>
+            <Text style={styles.emptyTitle}>No vehicles yet</Text>
+            <Text style={styles.emptyText}>
+              Add the car you drive to start verifying it.
+            </Text>
+          </Animated.View>
+        ) : null}
+
         <View style={styles.list}>
-          {vehicles.map((vehicle) => {
+          {vehicles.map((vehicle, index) => {
             const busy = actionId === vehicle.id;
             return (
-              <VehicleCard
+              <Animated.View
                 key={vehicle.id}
-                vehicle={vehicle}
-                busy={busy}
-                disabled={Boolean(actionId) || saving}
-                onEdit={() => startEdit(vehicle)}
-                onVerify={() =>
-                  router.push({
-                    pathname: "/driver-verification",
-                    params: { vehicleId: vehicle.id },
-                  })
-                }
-                onPrimary={() => void makePrimary(vehicle)}
-                onRemove={() => confirmRemove(vehicle)}
-              />
+                entering={enter(Math.min(3 + index, 5))}
+              >
+                <VehicleCard
+                  vehicle={vehicle}
+                  busy={busy}
+                  disabled={Boolean(actionId) || saving}
+                  onEdit={() => startEdit(vehicle)}
+                  onVerify={() =>
+                    router.push({
+                      pathname: "/driver-verification",
+                      params: { vehicleId: vehicle.id },
+                    })
+                  }
+                  onPrimary={() => void makePrimary(vehicle)}
+                  onRemove={() => confirmRemove(vehicle)}
+                />
+              </Animated.View>
             );
           })}
         </View>
 
-        <View style={styles.info}>
-          <Text style={styles.infoTitle}>
-            Trips keep their assigned vehicle
-          </Text>
-          <Text style={styles.infoText}>
-            When you publish a trip you choose one approved vehicle. That exact
-            car remains attached to the journey even if you later change your
-            primary vehicle.
-          </Text>
-        </View>
+        <Animated.View entering={enter(6)} style={styles.info}>
+          <View style={styles.infoIcon}>
+            <AppIcon name="info" size={17} color={C.primary} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.infoTitle}>
+              Trips keep their assigned vehicle
+            </Text>
+            <Text style={styles.infoText}>
+              When you publish a trip you choose one approved vehicle. That
+              exact car remains attached to the journey even if you later
+              change your primary vehicle.
+            </Text>
+          </View>
+        </Animated.View>
       </ScrollView>
+
+      <StickyFooter>
+        <Button
+          label="Add vehicle"
+          icon="plus"
+          variant={showForm ? "outline" : "lime"}
+          onPress={() => router.push("/add-vehicle")}
+        />
+      </StickyFooter>
     </SafeAreaView>
+  );
+}
+
+function Stat({
+  icon,
+  value,
+  label,
+}: {
+  icon: AppIconName;
+  value: number;
+  label: string;
+}) {
+  const styles = useStyles();
+  const C = useColors();
+  return (
+    <View style={styles.stat}>
+      <View style={styles.statIcon}>
+        <AppIcon name={icon} size={18} color={C.primary} />
+      </View>
+      <View style={styles.flex}>
+        <Text style={styles.statValue}>{value}</Text>
+        <Text style={styles.statLabel}>{label}</Text>
+      </View>
+    </View>
   );
 }
 
 function Field({
   label,
+  icon,
+  focused,
   children,
 }: {
   label: string;
-  children: React.ReactNode;
+  icon: AppIconName;
+  focused: boolean;
+  children: ReactNode;
 }) {
+  const styles = useStyles();
+  const C = useColors();
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      {children}
+      <View style={[styles.inputWrap, focused && styles.inputWrapFocused]}>
+        <AppIcon name={icon} size={17} color={focused ? C.primary : C.muted} />
+        {children}
+      </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: BG },
-  page: {
-    padding: 24,
-    paddingBottom: 60,
+/** Action bar pinned under the scroll view, above the home indicator. */
+function StickyFooter({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}
+    >
+      <View style={styles.footerInner}>{children}</View>
+    </View>
+  );
+}
+
+const useStyles = themedStyles((C, t) => ({
+  safe: { flex: 1, backgroundColor: C.background },
+  flex: { flex: 1 },
+  page: { ...Design.page, paddingBottom: 32 },
+  center: {
+    flex: 1,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 12,
+    justifyContent: "center",
+    padding: 20,
   },
-  center: {
-    flex: 1,
+
+  // Signed-out gate
+  gateCard: {
+    alignItems: "center",
+    padding: 24,
+    paddingTop: 30,
+    borderRadius: 28,
+    overflow: "hidden",
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  gateGlow: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundImage: `radial-gradient(circle at 50% 0%, rgba(212, 255, 58, ${t.dark ? 0.24 : 0.14}) 0%, rgba(212, 255, 58, 0) 60%)`,
+  },
+  gateIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: C.limeSoft,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    marginBottom: 18,
   },
-  pressed: { opacity: 0.72 },
-  disabled: { opacity: 0.45 },
-  header: {
+  gateTitle: {
+    color: C.text,
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "800",
+    letterSpacing: -0.7,
+    textAlign: "center",
+  },
+  gateText: {
+    color: C.muted,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+    marginTop: 8,
+    maxWidth: 290,
+  },
+  gateButton: { alignSelf: "stretch", marginTop: 24 },
+
+  // Loading
+  skeletonEyebrow: { width: 130, height: 12, marginTop: 20, borderRadius: 6 },
+  skeletonTitle: { width: 220, height: 34, marginTop: 12, borderRadius: 10 },
+  skeletonText: { width: "80%", height: 14, marginTop: 12, borderRadius: 7 },
+  skeletonStats: { height: 84, marginTop: 24, borderRadius: 24 },
+  skeletonCard: { height: 250, marginTop: 14, borderRadius: 24 },
+
+  // Title
+  intro: { marginTop: 14 },
+  eyebrow: {
+    color: C.primary,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+  },
+  title: {
+    color: C.text,
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: "800",
+    letterSpacing: -1,
+    marginTop: 6,
+  },
+  subtitle: {
+    color: C.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 6,
+    maxWidth: 420,
+  },
+
+  // Stats
+  stats: {
+    marginTop: 22,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  stat: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
+  statIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  statValue: {
+    color: C.text,
+    fontSize: 22,
+    lineHeight: 26,
+    fontWeight: "800",
+    letterSpacing: -0.6,
+    fontVariant: ["tabular-nums"],
+  },
+  statLabel: { color: C.muted, fontSize: 12, fontWeight: "600", marginTop: 1 },
+  statDivider: {
+    width: 1,
+    alignSelf: "stretch",
+    backgroundColor: C.divider,
+    marginHorizontal: 14,
+  },
+
+  // Edit form
+  formCard: {
+    marginTop: 16,
+    padding: 18,
+    gap: 16,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  formHeader: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
+  formTitle: {
+    color: C.text,
+    fontSize: 20,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+  },
+  formMeta: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 3 },
+  twoColumns: { flexDirection: "row", gap: 12 },
+  field: { gap: 8 },
+  label: { color: C.muted, fontSize: 13, fontWeight: "700" },
+  inputWrap: {
+    minHeight: 54,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    borderRadius: Design.radius.control,
+    borderWidth: 1.5,
+    borderColor: "transparent",
+    backgroundColor: C.field,
+  },
+  inputWrapFocused: { borderColor: C.mark, backgroundColor: C.surface },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 50,
+    color: C.text,
+    fontSize: 16,
+    fontWeight: "600",
+    paddingVertical: 12,
+  },
+  plateInput: { fontWeight: "800", letterSpacing: 1.2 },
+  saveButton: { marginTop: 4 },
+
+  // Error
+  errorBox: {
+    marginTop: 16,
+    borderRadius: 18,
+    backgroundColor: C.dangerSoft,
+    padding: 16,
+  },
+  errorRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  errorText: { flex: 1, color: C.danger, fontSize: 14, lineHeight: 21 },
+
+  // Vehicle list
+  sectionLabel: {
+    color: C.muted,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginTop: 28,
+    marginBottom: 12,
+    marginLeft: 4,
+  },
+  list: { gap: 14 },
+
+  // Empty
+  emptyCard: {
+    alignItems: "center",
+    padding: 24,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: C.limeSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyTitle: {
+    color: C.text,
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    marginTop: 14,
+  },
+  emptyText: {
+    color: C.muted,
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: "center",
+    marginTop: 4,
+  },
+
+  // Info notice
+  info: {
+    marginTop: 24,
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 12,
-    marginBottom: 20,
-    minHeight: 48,
-  },
-  back: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: {
-    color: TEXT,
-    fontSize: 30,
-    lineHeight: 44,
-    marginTop: -3,
-    flexShrink: 1,
-  },
-  eyebrow: {
-    color: BLUE,
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1.1,
-    flexShrink: 1,
-  },
-  title: {
-    color: TEXT,
-    fontSize: 26,
-    fontWeight: "600",
-    marginTop: 3,
-    flexShrink: 1,
-  },
-  muted: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 5,
-    flexShrink: 1,
-  },
-  primary: {
-    marginTop: 16,
-    minHeight: 52,
-    paddingHorizontal: 18,
-    borderRadius: 12,
-    backgroundColor: BLUE,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  primaryText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  countRow: {
-    marginTop: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  countLabel: { color: TEXT, fontSize: 12, fontWeight: "600", flexShrink: 1 },
-  countMeta: { color: MUTED, fontSize: 12, fontWeight: "700", flexShrink: 1 },
-  addButton: {
-    marginTop: 10,
-    minHeight: 52,
-    borderRadius: 11,
-    backgroundColor: BLUE,
-    flexDirection: "row",
-    gap: 5,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  addPlus: { color: "#FFFFFF", fontSize: 18, fontWeight: "700", flexShrink: 1 },
-  addText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600", flexShrink: 1 },
-  formCard: {
-    marginTop: 14,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: Design.radius.card,
     padding: 16,
-    gap: 13,
+    borderRadius: 18,
+    backgroundColor: C.limeSoft,
   },
-  formHeader: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  formTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  formMeta: {
-    color: MUTED,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 3,
-    flexShrink: 1,
-  },
-  closeButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#F0F2EC",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  closeText: {
-    color: Design.color.muted,
-    fontSize: 20,
-    lineHeight: 29,
-    flexShrink: 1,
-  },
-  twoColumns: { flexDirection: "row", gap: 10 },
-  field: { gap: 6 },
-  label: { color: MUTED, fontSize: 12, fontWeight: "600", flexShrink: 1 },
-  input: {
-    minHeight: 52,
-    borderWidth: 1,
-    borderColor: LINE,
-    borderRadius: 10,
-    backgroundColor: "#F8F9F5",
-    color: TEXT,
-    paddingHorizontal: 12,
-    fontSize: 15,
-    fontWeight: "700",
-    flexShrink: 1,
-    paddingVertical: 10,
-  },
-  saveButton: {
-    minHeight: 52,
-    borderRadius: 11,
-    backgroundColor: BLUE,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  saveButtonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  errorBox: {
-    marginTop: 14,
-    borderRadius: 12,
-    backgroundColor: "#FFF1F0",
-    padding: 12,
-  },
-  errorText: { color: "#B42318", fontSize: 14, lineHeight: 21, flexShrink: 1 },
-  list: { marginTop: 18, gap: 12 },
-  vehicleCard: {
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: "#DFE6E3",
-    borderRadius: Design.radius.card,
-    padding: 16,
-  },
-  vehicleTop: { flexDirection: "row", gap: 10, alignItems: "center" },
-  carIcon: {
-    width: 44,
+  infoIcon: {
+    width: 36,
     height: 36,
-    borderRadius: 10,
-    backgroundColor: "#F1F5F3",
+    borderRadius: 12,
+    backgroundColor: C.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-  carIconText: { color: BLUE, fontSize: 16, flexShrink: 1 },
-  vehicleNameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    flexWrap: "wrap",
-  },
-  vehicleName: { color: TEXT, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-  vehicleMeta: { color: MUTED, fontSize: 12, marginTop: 4, flexShrink: 1 },
-  primaryBadge: {
-    backgroundColor: Design.color.primarySoft,
-    borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-  },
-  primaryBadgeText: {
-    color: BLUE,
-    fontSize: 12,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  status: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5 },
-  statusText: { fontSize: 12, fontWeight: "600", flexShrink: 1 },
-  checkRow: {
-    marginTop: 12,
-    paddingTop: 11,
+  infoTitle: { color: C.text, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
+  infoText: { color: C.muted, fontSize: 13.5, lineHeight: 20, marginTop: 3 },
+
+  // Sticky footer
+  footer: {
+    paddingTop: 12,
+    backgroundColor: C.surface,
     borderTopWidth: 1,
-    borderTopColor: LINE,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+    borderTopColor: C.border,
+    boxShadow: t.shadow.float,
   },
-  verificationDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: BLUE,
+  footerInner: {
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
+    paddingHorizontal: 20,
   },
-  checkLabel: { color: MUTED, fontSize: 16, fontWeight: "600", flexShrink: 1 },
-  checkValue: {
-    color: TEXT,
-    fontSize: 16,
-    lineHeight: 24,
-    marginTop: 3,
-    fontWeight: "700",
-    flexShrink: 1,
-  },
-  actions: { marginTop: 11, flexDirection: "row", gap: 7, flexWrap: "wrap" },
-  verifyButton: {
-    flex: 1,
-    minHeight: 52,
-    borderRadius: 9,
-    backgroundColor: Design.color.primarySoft,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-  },
-  verifyText: {
-    color: "#4D6B00",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  secondaryButton: {
-    width: 72,
-    height: 52,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: LINE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryText: {
-    color: TEXT,
-    fontSize: 15,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  footerActions: {
-    marginTop: 13,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  linkText: { color: BLUE, fontSize: 14, fontWeight: "600", flexShrink: 1 },
-  primaryHint: {
-    color: "#027A48",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  removeText: {
-    color: "#B42318",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  info: {
-    marginTop: 18,
-    backgroundColor: Design.color.primarySoft,
-    borderRadius: Design.radius.card,
-    padding: 16,
-  },
-  infoTitle: { color: TEXT, fontSize: 18, fontWeight: "600", flexShrink: 1 },
-  infoText: {
-    color: MUTED,
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 4,
-    flexShrink: 1,
-  },
-});
+}));

@@ -2,13 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
+  AlertTriangle,
   BadgeCheck,
   Ban,
   CarFront,
+  CheckCircle2,
   Clock3,
   ExternalLink,
   FileText,
@@ -21,15 +21,17 @@ import {
   UserCheck,
 } from "lucide-react";
 
+import {
+  ActivityTimeline,
+  DetailList,
+  DetailShell,
+  EmptyState,
+  Notice,
+  SectionCard,
+  inkOutlineButton,
+} from "@/components/admin/admin-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -131,10 +133,18 @@ type Activity = {
 
 function statusVariant(value: string) {
   const lower = value.toLowerCase();
-  if (lower.includes("approved") || lower.includes("ready") || lower.includes("active")) return "success" as const;
-  if (lower.includes("review") || lower.includes("needs")) return "warning" as const;
-  if (lower.includes("rejected") || lower.includes("suspended") || lower.includes("removed")) return "destructive" as const;
+  if (lower.includes("approved") || lower.includes("ready") || lower.includes("active") || lower.includes("completed")) return "success" as const;
+  if (lower.includes("review") || lower.includes("needs") || lower.includes("boarding")) return "warning" as const;
+  if (lower.includes("rejected") || lower.includes("suspended") || lower.includes("removed") || lower.includes("cancel")) return "destructive" as const;
+  if (lower.includes("schedule")) return "default" as const;
   return "secondary" as const;
+}
+
+// Checklist tone: approved is green, rejected is red, anything still outstanding is amber.
+function checklistVariant(value: string) {
+  if (value === "Approved") return "success" as const;
+  if (value === "Rejected") return "destructive" as const;
+  return "warning" as const;
 }
 
 export function DriverDetail({
@@ -304,69 +314,72 @@ export function DriverDetail({
     }
   }
 
+  const verification = driver.verification;
+
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#101828]">
-      <header className="sticky top-0 z-30 border-b border-[#E4E7EC] bg-white/95 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 sm:px-6 lg:px-8">
-          <Button variant="outline" size="icon" render={<Link href="/admin" />} aria-label="Back to CRM">
-            <ArrowLeft />
-          </Button>
-          <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-semibold uppercase tracking-[.1em] text-[#98A2B3]">Vaya CRM / Drivers</div>
-            <div className="truncate text-sm font-semibold">{driver.name}</div>
-          </div>
-          <Badge variant={statusVariant(driver.status)}>{driver.status}</Badge>
-          <Button variant="outline" onClick={() => setEditOpen(true)}>
-            <Pencil />
-            Edit
-          </Button>
-        </div>
-      </header>
+    <DetailShell section="Drivers" record={driver.name}>
+      {message ? <Notice className="mb-5">{message}</Notice> : null}
 
-      <main className="mx-auto max-w-[1440px] p-4 sm:p-6 lg:p-8">
-        {message ? (
-          <div className="mb-5 rounded-lg border border-[#D1E9FF] bg-[#F5F9FF] px-4 py-3 text-sm text-[#175CD3]">
-            {message}
-          </div>
-        ) : null}
-
-        <div className="mb-6 flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-          <div className="flex items-center gap-4">
+      {/* Summary: the one loud card on the page. */}
+      <section
+        data-surface="ink"
+        className="mb-6 overflow-hidden rounded-[28px] bg-ink p-5 text-on-ink shadow-[0_18px_44px_rgba(11,11,12,.14)] sm:p-7">
+        <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-5">
             {driver.profileImageUrl ? (
               <Image
                 src={driver.profileImageUrl}
                 alt={`${driver.name} profile photo`}
-                width={64}
-                height={64}
+                width={88}
+                height={88}
                 unoptimized
-                className="h-16 w-16 rounded-2xl object-cover"
+                className="size-[72px] shrink-0 rounded-2xl object-cover ring-2 ring-lime ring-offset-[3px] ring-offset-ink sm:size-[88px]"
               />
             ) : (
-              <div className="grid h-16 w-16 place-items-center rounded-2xl bg-[#E7F3FF] text-xl font-bold text-[#1877F2]">
+              <div className="grid size-[72px] shrink-0 place-items-center rounded-2xl bg-lime text-2xl font-extrabold tracking-[-.04em] text-on-lime ring-2 ring-lime ring-offset-[3px] ring-offset-ink sm:size-[88px] sm:text-[30px]">
                 {driver.initials}
               </div>
             )}
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-[-.035em] sm:text-[30px]">{driver.name}</h1>
-                {driver.status === "Approved" ? <Badge variant="success"><BadgeCheck /> Verified</Badge> : null}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[#667085]">
-                <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5" />{driver.location}</span>
-                <span className="inline-flex items-center gap-1.5"><CarFront className="size-3.5" />{driver.vehicle}</span>
+            <div className="min-w-0">
+              <p className="eyebrow text-lime">Driver · Vaya CRM</p>
+              <h1 className="mt-1.5 break-words text-[26px] font-extrabold leading-[1.08] tracking-[-.035em] sm:text-[34px]">
+                {driver.name}
+              </h1>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <Badge variant={statusVariant(driver.status)}>{driver.status}</Badge>
+                {driver.status === "Approved" ? (
+                  <Badge variant="ink" className="bg-ink-raised">
+                    <BadgeCheck className="size-3.5" /> Verified
+                  </Badge>
+                ) : null}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => void updateStatus("Needs info")} disabled={saving}>Request info</Button>
-            <Button variant="destructive" onClick={() => void updateStatus("Rejected")} disabled={saving}>Reject</Button>
-            <Button variant="outline" onClick={() => void updateStatus("Suspended")} disabled={saving}>
+          <div className="flex flex-wrap gap-2 xl:max-w-[560px] xl:justify-end">
+            <Button variant="outline" className={inkOutlineButton} onClick={() => setEditOpen(true)}>
+              <Pencil />
+              Edit
+            </Button>
+            <Button
+              variant="outline"
+              className={inkOutlineButton}
+              onClick={() => void updateStatus("Needs info")}
+              disabled={saving}>
+              Request info
+            </Button>
+            <Button
+              variant="outline"
+              className={inkOutlineButton}
+              onClick={() => void updateStatus("Suspended")}
+              disabled={saving}>
               <Ban />
               Suspend
             </Button>
+            <Button variant="destructive" onClick={() => void updateStatus("Rejected")} disabled={saving}>
+              Reject
+            </Button>
             <Button
-              className="bg-[#1877F2] hover:bg-[#166FE5]"
               onClick={() => void updateStatus("Approved")}
               disabled={saving || !driver.verification.readyToApprove}
               title={
@@ -380,272 +393,364 @@ export function DriverDetail({
           </div>
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-[1.4fr_.8fr]">
-          <div className="space-y-6">
-            <Card className="shadow-none">
-              <CardHeader className="border-b border-[#EAECF0]">
-                <CardTitle>Driver profile</CardTitle>
-                <CardDescription>Identity, contact and verification information.</CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-4 p-5 sm:grid-cols-2">
-                {[
-                  ["Email", driver.email || "Not provided", Mail],
-                  ["Phone", driver.phone || "Not provided", Phone],
-                  ["Location", driver.location, MapPin],
-                  ["Verification", driver.checks, ShieldCheck],
-                ].map(([label, value, Icon]) => {
-                  const ItemIcon = Icon as typeof Mail;
+        <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-on-ink-muted">
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <MapPin className="size-4 shrink-0 text-lime" />
+            {driver.location}
+          </span>
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <CarFront className="size-4 shrink-0 text-lime" />
+            {driver.vehicle}
+          </span>
+        </div>
+
+        <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-ink-line lg:grid-cols-4">
+          <SummaryStat
+            label="Required documents approved"
+            value={`${verification.approvedRequiredCount}/${verification.requiredCount}`}
+          />
+          <SummaryStat label="Vehicles" value={String(driver.vehicles.length)} />
+          <SummaryStat label="Recent trips" value={String(trips.length)} />
+          <SummaryStat label="Submitted" value={submitted} small />
+        </dl>
+      </section>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,.8fr)]">
+        <div className="min-w-0 space-y-6">
+          <SectionCard title="Driver profile" description="Identity, contact and verification information.">
+            <DetailList
+              items={[
+                { label: "Email", value: driver.email || "Not provided", icon: Mail },
+                { label: "Phone", value: driver.phone || "Not provided", icon: Phone },
+                { label: "Location", value: driver.location, icon: MapPin },
+                { label: "Verification", value: driver.checks, icon: ShieldCheck },
+              ]}
+            />
+          </SectionCard>
+
+          <SectionCard
+            title="Verification documents"
+            description="Review each attachment before approving this driver."
+            aside={
+              <Badge variant={driver.verification.readyToApprove ? "success" : "warning"}>
+                {driver.verification.approvedRequiredCount}/{driver.verification.requiredCount} required approved
+              </Badge>
+            }>
+            <div className="border-b border-divider px-5 py-5 sm:px-6">
+              <div className="h-2 overflow-hidden rounded-full bg-field">
+                <div
+                  className="h-full rounded-full bg-lime shadow-[inset_0_0_0_1px_rgba(103,145,0,.35)] transition-all"
+                  style={{ width: `${driver.verification.approvedRequiredCount / driver.verification.requiredCount * 100}%` }}
+                />
+              </div>
+              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                {DRIVER_DOCUMENTS.filter((item) => item.required).map((requirement) => {
+                  const file = driver.verification.documents.find((item) => item.kind === requirement.kind);
+                  const state = file?.status ?? "Missing";
                   return (
-                    <div key={String(label)} className="rounded-lg border border-[#EAECF0] bg-[#F9FAFB] p-4">
-                      <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.08em] text-[#98A2B3]">
-                        <ItemIcon className="size-3.5" />
-                        {String(label)}
-                      </div>
-                      <div className="mt-2 text-sm font-semibold text-[#344054]">{String(value)}</div>
-                    </div>
+                    <li
+                      key={requirement.kind}
+                      className="flex min-w-0 items-center justify-between gap-3 rounded-2xl bg-canvas px-3.5 py-2.5">
+                      <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-body">
+                        {state === "Approved" ? (
+                          <CheckCircle2 className="size-4 shrink-0 text-success" />
+                        ) : (
+                          <Clock3 className="size-4 shrink-0 text-warning" />
+                        )}
+                        <span className="min-w-0 leading-5">{requirement.label}:</span>
+                      </span>
+                      <Badge variant={checklistVariant(state)}>{state}</Badge>
+                    </li>
                   );
                 })}
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-none">
-              <CardHeader className="border-b border-[#EAECF0]">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <CardTitle>Verification documents</CardTitle>
-                    <CardDescription>
-                      Review each attachment before approving this driver.
-                    </CardDescription>
-                  </div>
-                  <Badge variant={driver.verification.readyToApprove ? "success" : "warning"}>
-                    {driver.verification.approvedRequiredCount}/{driver.verification.requiredCount} required approved
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                <div className="border-b border-[#EAECF0] bg-[#F8FAFC] p-5">
-                  <div className="mb-3 h-2 overflow-hidden rounded-full bg-[#EAECF0]">
-                    <div className="h-full rounded-full bg-[#1877F2] transition-all" style={{ width: `${driver.verification.approvedRequiredCount / driver.verification.requiredCount * 100}%` }} />
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {DRIVER_DOCUMENTS.filter((item) => item.required).map((requirement) => {
-                      const file = driver.verification.documents.find((item) => item.kind === requirement.kind);
-                      return <Badge key={requirement.kind} variant={file?.status === "Approved" ? "success" : "warning"}>{requirement.label}: {file?.status ?? "Missing"}</Badge>;
-                    })}
-                  </div>
-                </div>
-                {driver.verification.documents.length ? (
-                  <div className="divide-y divide-[#EAECF0]">
-                    {driver.verification.documents.map((document) => (
-                      <div key={document.id} className="p-5">
-                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <FileText className="size-4 text-[#667085]" />
-                              <div className="text-sm font-semibold text-[#101828]">
-                                {document.label}
-                              </div>
-                              <Badge variant={statusVariant(document.status)}>
-                                {document.status}
-                              </Badge>
-                              {document.required ? (
-                                <Badge variant="secondary">Required</Badge>
-                              ) : null}
-                            </div>
-                            <div className="mt-2 truncate text-xs text-[#667085]">
-                              {document.fileName} · {(document.sizeBytes / 1024 / 1024).toFixed(2)} MB
-                            </div>
-                            <div className="mt-1 text-xs text-[#98A2B3]">Uploaded {new Date(document.uploadedAt).toLocaleDateString("en-ZA")}{document.reviewedAt ? ` · Reviewed ${new Date(document.reviewedAt).toLocaleDateString("en-ZA")}` : " · Awaiting staff review"}</div>
-                            {document.reviewNote ? (
-                              <div className="mt-3 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-xs leading-5 text-[#93370D]">
-                                {document.reviewNote}
-                              </div>
-                            ) : null}
+              </ul>
+            </div>
+            {driver.verification.documents.length ? (
+              <ul className="divide-y divide-divider">
+                {driver.verification.documents.map((document) => (
+                  <li key={document.id} className="px-5 py-5 sm:px-6">
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                      <div className="flex min-w-0 flex-1 gap-3.5">
+                        <span
+                          aria-hidden="true"
+                          className="grid size-10 shrink-0 place-items-center rounded-2xl bg-lime-soft text-olive">
+                          <FileText className="size-[18px]" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="text-sm font-bold text-body">{document.label}</div>
+                            <Badge variant={statusVariant(document.status)}>{document.status}</Badge>
+                            {document.required ? <Badge variant="secondary">Required</Badge> : null}
                           </div>
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              variant="outline"
-                              render={
-                                <a
-                                  href={`/api/admin/drivers/${driver.id}/documents/${document.id}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                />
-                              }>
-                              <ExternalLink />
-                              View
-                            </Button>
-                            <Button
-                              variant="outline"
-                              disabled={saving}
-                              onClick={() => openReview(document, "Needs info")}>
-                              Request info
-                            </Button>
-                            <Button
-                              variant="destructive"
-                              disabled={saving}
-                              onClick={() => openReview(document, "Rejected")}>
-                              Reject
-                            </Button>
-                            <Button
-                              className="bg-[#1877F2] hover:bg-[#166FE5]"
-                              disabled={saving || document.status === "Approved"}
-                              onClick={() => openReview(document, "Approved")}>
-                              <ShieldCheck />
-                              Approve
-                            </Button>
+                          <div className="mt-1.5 truncate text-xs text-muted">
+                            {document.fileName} · {(document.sizeBytes / 1024 / 1024).toFixed(2)} MB
                           </div>
+                          <div className="mt-0.5 text-xs text-faint">
+                            Uploaded {new Date(document.uploadedAt).toLocaleDateString("en-ZA")}
+                            {document.reviewedAt
+                              ? ` · Reviewed ${new Date(document.reviewedAt).toLocaleDateString("en-ZA")}`
+                              : " · Awaiting staff review"}
+                          </div>
+                          {document.reviewNote ? (
+                            <Notice tone="warning" icon={AlertTriangle} className="mt-3 text-xs font-medium">
+                              {document.reviewNote}
+                            </Notice>
+                          ) : null}
                         </div>
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="p-5 text-sm text-[#667085]">
-                    No verification documents have been uploaded yet. The driver cannot be approved.
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-none">
-              <CardHeader className="border-b border-[#EAECF0]">
-                <CardTitle>Vehicles</CardTitle>
-                <CardDescription>Every vehicle is reviewed independently before it can be used for trips.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 p-5">
-                {driver.vehicles.length ? driver.vehicles.map((vehicle) => (
-                  <div key={vehicle.id} className="rounded-xl border border-[#EAECF0] bg-[#F9FAFB] p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <div className="font-semibold text-[#101828]">{vehicle.make} {vehicle.model} · {vehicle.year}</div>
-                          {vehicle.isPrimary ? <Badge variant="secondary">Primary</Badge> : null}
-                        </div>
-                        <div className="mt-1 text-xs text-[#667085]">{vehicle.color} · {vehicle.registration}</div>
-                        <div className="mt-2 text-xs text-[#667085]">{vehicle.checks}</div>
+                      <div className="flex flex-wrap gap-2 pl-[54px] lg:pl-0">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          render={
+                            <a
+                              href={`/api/admin/drivers/${driver.id}/documents/${document.id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            />
+                          }>
+                          <ExternalLink />
+                          View
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={saving}
+                          onClick={() => openReview(document, "Needs info")}>
+                          Request info
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          disabled={saving}
+                          onClick={() => openReview(document, "Rejected")}>
+                          Reject
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={saving || document.status === "Approved"}
+                          onClick={() => openReview(document, "Approved")}>
+                          <ShieldCheck />
+                          Approve
+                        </Button>
                       </div>
-                      <Badge variant={statusVariant(vehicle.status)}>{vehicle.status}</Badge>
                     </div>
-                  </div>
-                )) : (
-                  <div className="text-sm text-[#98A2B3]">No vehicles linked to this driver.</div>
-                )}
-              </CardContent>
-            </Card>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState>No verification documents have been uploaded yet. The driver cannot be approved.</EmptyState>
+            )}
+          </SectionCard>
 
-            <Card className="overflow-hidden shadow-none">
-              <CardHeader className="border-b border-[#EAECF0]">
-                <CardTitle>Trip history</CardTitle>
-                <CardDescription>{trips.length} recent trips linked to {driver.name}.</CardDescription>
-              </CardHeader>
-              {trips.length ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead>Trip</TableHead>
-                      <TableHead>Departure</TableHead>
-                      <TableHead>Occupancy</TableHead>
-                      <TableHead>Vehicle</TableHead>
-                      <TableHead>Fare</TableHead>
-                      <TableHead>Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {trips.map((trip) => (
-                      <TableRow key={trip.id}>
-                        <TableCell>
-                          <div className="font-semibold text-[#101828]">{trip.route}</div>
-                          <div className="mt-0.5 text-[11px] text-[#98A2B3]">{trip.id}</div>
-                        </TableCell>
-                        <TableCell>{trip.departure}</TableCell>
-                        <TableCell>{trip.occupancy}</TableCell>
-                        <TableCell>{trip.vehicle}</TableCell>
-                        <TableCell className="font-semibold text-[#101828]">{trip.fare}</TableCell>
-                        <TableCell><Badge variant={statusVariant(trip.status)}>{trip.status}</Badge></TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+          <SectionCard
+            title="Vehicles"
+            description="Every vehicle is reviewed independently before it can be used for trips.">
+            <div className="grid gap-3 p-5 sm:p-6">
+              {driver.vehicles.length ? (
+                driver.vehicles.map((vehicle) => (
+                  <div
+                    key={vehicle.id}
+                    className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-2xl border border-line p-4">
+                    <div className="flex min-w-0 flex-1 gap-3.5">
+                      <span
+                        aria-hidden="true"
+                        className="grid size-10 shrink-0 place-items-center rounded-2xl bg-lime-soft text-olive">
+                        <CarFront className="size-[18px]" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="font-bold text-body">
+                            {vehicle.make} {vehicle.model} · {vehicle.year}
+                          </div>
+                          {vehicle.isPrimary ? <Badge>Primary</Badge> : null}
+                        </div>
+                        <div className="mt-1 text-xs font-semibold text-muted">
+                          {vehicle.color} · {vehicle.registration}
+                        </div>
+                        <div className="mt-1.5 text-xs leading-5 text-muted">{vehicle.checks}</div>
+                      </div>
+                    </div>
+                    <Badge variant={statusVariant(vehicle.status)}>{vehicle.status}</Badge>
+                  </div>
+                ))
               ) : (
-                <div className="grid min-h-32 place-items-center p-6 text-sm text-[#98A2B3]">No trips linked to this driver yet.</div>
+                <div className="text-[13px] text-muted">No vehicles linked to this driver.</div>
               )}
-            </Card>
-          </div>
+            </div>
+          </SectionCard>
 
-          <div className="space-y-6">
-            <Card className="shadow-none">
-              <CardHeader className="border-b border-[#EAECF0]">
-                <CardTitle>Record status</CardTitle>
-                <CardDescription>Administrative lifecycle and timestamps.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 p-5">
-                <Metric label="Status" value={driver.status} />
-                <Metric label="Submitted" value={submitted} />
-                <Metric label="Last updated" value={updated} />
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-none">
-              <CardHeader className="border-b border-[#EAECF0]">
-                <CardTitle>Activity</CardTitle>
-                <CardDescription>Audit-friendly history for this driver.</CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y divide-[#EAECF0] p-0">
-                {activity.length ? activity.map((item) => (
-                  <div key={item.id} className="flex gap-3 px-5 py-4">
-                    <div className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#E7F3FF] text-[#1877F2]">
-                      <Clock3 className="size-3.5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold">{item.title}</div>
-                      <div className="mt-1 text-[11px] leading-5 text-[#667085]">{item.detail}</div>
-                    </div>
-                    <div className="shrink-0 text-[10px] text-[#98A2B3]">{item.time}</div>
-                  </div>
-                )) : (
-                  <div className="p-5 text-xs text-[#98A2B3]">No driver-specific activity yet.</div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="border-[#FECACA] shadow-none">
-              <CardHeader>
-                <CardTitle className="text-[#B42318]">Administrative actions</CardTitle>
-                <CardDescription>
-                  Removing a driver hides them from the active CRM but preserves historical trip and audit data.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button variant="destructive" onClick={() => setRemoveOpen(true)}>
-                  <Trash2 />
-                  Remove driver
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
+          <SectionCard title="Trip history" description={`${trips.length} recent trips linked to ${driver.name}.`}>
+            {trips.length ? (
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-5 sm:pl-6">Trip</TableHead>
+                    <TableHead>Departure</TableHead>
+                    <TableHead>Occupancy</TableHead>
+                    <TableHead>Vehicle</TableHead>
+                    <TableHead>Fare</TableHead>
+                    <TableHead className="pr-5 sm:pr-6">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {trips.map((trip) => (
+                    <TableRow key={trip.id}>
+                      <TableCell className="pl-5 sm:pl-6">
+                        <div className="min-w-36 font-bold text-body">{trip.route}</div>
+                        <div className="mt-0.5 text-[11px] font-semibold text-faint">{trip.id}</div>
+                      </TableCell>
+                      <TableCell className="min-w-28">{trip.departure}</TableCell>
+                      <TableCell className="tabular">{trip.occupancy}</TableCell>
+                      <TableCell className="min-w-40">{trip.vehicle}</TableCell>
+                      <TableCell className="tabular font-bold text-body">{trip.fare}</TableCell>
+                      <TableCell className="pr-5 sm:pr-6">
+                        <Badge variant={statusVariant(trip.status)}>{trip.status}</Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <EmptyState>No trips linked to this driver yet.</EmptyState>
+            )}
+          </SectionCard>
         </div>
-      </main>
 
-      <Dialog open={Boolean(reviewTarget)} onOpenChange={(open) => { if (!open && !saving) setReviewTarget(null); }}>
+        <div className="min-w-0 space-y-6">
+          <SectionCard title="Record status" description="Administrative lifecycle and timestamps.">
+            <DetailList
+              columns={1}
+              items={[
+                {
+                  label: "Status",
+                  value: <Badge variant={statusVariant(driver.status)}>{driver.status}</Badge>,
+                  icon: BadgeCheck,
+                },
+                { label: "Submitted", value: submitted, icon: FileText },
+                { label: "Last updated", value: updated, icon: Clock3 },
+              ]}
+            />
+          </SectionCard>
+
+          <SectionCard title="Activity" description="Audit-friendly history for this driver.">
+            <ActivityTimeline items={activity} empty="No driver-specific activity yet." />
+          </SectionCard>
+
+          <SectionCard
+            title="Administrative actions"
+            titleClassName="text-danger"
+            className="border-danger/25"
+            description="Removing a driver hides them from the active CRM but preserves historical trip and audit data.">
+            <div className="px-5 py-5 sm:px-6">
+              <Button variant="destructive" onClick={() => setRemoveOpen(true)}>
+                <Trash2 />
+                Remove driver
+              </Button>
+            </div>
+          </SectionCard>
+        </div>
+      </div>
+
+      <Dialog
+        open={Boolean(reviewTarget)}
+        onOpenChange={(open) => {
+          if (!open && !saving) setReviewTarget(null);
+        }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>{reviewTarget?.label} review</DialogTitle>
-            <DialogDescription>Check the document is legible, current, and belongs to this driver or vehicle.</DialogDescription>
+            <DialogDescription>
+              Check the document is legible, current, and belongs to this driver or vehicle.
+            </DialogDescription>
           </DialogHeader>
-          {reviewTarget ? <div className="grid gap-5 px-5 py-4 md:grid-cols-[1.4fr_1fr]">
-            <div className="space-y-2">
-              <iframe title={`${reviewTarget.label} preview`} src={`/api/admin/drivers/${driver.id}/documents/${reviewTarget.id}?version=${encodeURIComponent(reviewTarget.updatedAt)}`} className="h-96 w-full rounded-xl border bg-[#F8FAFC]" />
-              <a className="text-xs font-medium text-[#1877F2]" href={`/api/admin/drivers/${driver.id}/documents/${reviewTarget.id}`} target="_blank" rel="noreferrer">Open full document in a new tab</a>
+          {reviewTarget ? (
+            <div className="grid gap-5 px-6 py-5 md:grid-cols-[1.4fr_1fr]">
+              <div className="space-y-2.5">
+                <iframe
+                  title={`${reviewTarget.label} preview`}
+                  src={`/api/admin/drivers/${driver.id}/documents/${reviewTarget.id}?version=${encodeURIComponent(reviewTarget.updatedAt)}`}
+                  className="h-96 w-full rounded-2xl border border-line bg-canvas"
+                />
+                <a
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-olive underline-offset-4 hover:underline"
+                  href={`/api/admin/drivers/${driver.id}/documents/${reviewTarget.id}`}
+                  target="_blank"
+                  rel="noreferrer">
+                  <ExternalLink className="size-3.5" />
+                  Open full document in a new tab
+                </a>
+              </div>
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-canvas p-4 text-sm leading-6 text-muted">
+                  <strong className="text-body">{driver.name}</strong>
+                  <br />
+                  {driver.email}
+                  <br />
+                  {driver.vehicle}
+                  <br />
+                  Registration: <strong className="text-body">{driver.vehicleRegistration || "Not supplied"}</strong>
+                </div>
+                <div className="flex flex-wrap gap-1 rounded-full bg-field p-1">
+                  {(["Approved", "Needs info", "Rejected"] as const).map((status) => (
+                    <Button
+                      key={status}
+                      size="sm"
+                      variant={reviewStatus === status ? "default" : "ghost"}
+                      className={reviewStatus === status ? "flex-1" : "flex-1 text-muted hover:bg-surface hover:text-body"}
+                      disabled={saving}
+                      onClick={() => {
+                        setReviewStatus(status);
+                        setConfirmed(false);
+                      }}>
+                      {status}
+                    </Button>
+                  ))}
+                </div>
+                <Field
+                  label={reviewStatus === "Approved" ? "Review note (optional)" : "What must the driver fix?"}
+                  htmlFor="document-review-note">
+                  <Textarea
+                    id="document-review-note"
+                    value={reviewNote}
+                    onChange={(event) => setReviewNote(event.target.value)}
+                    maxLength={1000}
+                    disabled={saving}
+                    placeholder="Explain the issue and the document or correction needed."
+                  />
+                </Field>
+                {reviewStatus === "Approved" ? (
+                  <label className="flex cursor-pointer gap-3 rounded-2xl border border-line p-3.5 text-[13px] leading-5 text-body transition-colors hover:border-[#C9D99A] hover:bg-[#F7FAEC]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 shrink-0 accent-mark"
+                      checked={confirmed}
+                      onChange={(event) => setConfirmed(event.target.checked)}
+                      disabled={saving}
+                    />
+                    I checked the original attachment, its validity, and matching driver / vehicle details.
+                  </label>
+                ) : null}
+                {message ? (
+                  <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-[13px] font-semibold leading-5 text-danger">
+                    {message}
+                  </p>
+                ) : null}
+              </div>
             </div>
-            <div className="space-y-4">
-              <div className="rounded-xl bg-[#F8FAFC] p-4 text-sm leading-6"><strong>{driver.name}</strong><br />{driver.email}<br />{driver.vehicle}<br />Registration: <strong>{driver.vehicleRegistration || "Not supplied"}</strong></div>
-              <div className="flex flex-wrap gap-2">{(["Approved", "Needs info", "Rejected"] as const).map((status) => <Button key={status} size="sm" variant={reviewStatus === status ? "default" : "outline"} disabled={saving} onClick={() => { setReviewStatus(status); setConfirmed(false); }}>{status}</Button>)}</div>
-              <Field label={reviewStatus === "Approved" ? "Review note (optional)" : "What must the driver fix?"} htmlFor="document-review-note"><Textarea id="document-review-note" value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} maxLength={1000} disabled={saving} placeholder="Explain the issue and the document or correction needed." /></Field>
-              {reviewStatus === "Approved" ? <label className="flex gap-3 rounded-lg border p-3 text-sm leading-5"><input type="checkbox" className="mt-1" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} disabled={saving} />I checked the original attachment, its validity, and matching driver / vehicle details.</label> : null}
-              {message ? <p role="alert" className="text-sm text-[#B42318]">{message}</p> : null}
-            </div>
-          </div> : null}
-          <DialogFooter><Button variant="outline" disabled={saving} onClick={() => setReviewTarget(null)}>Cancel</Button><Button disabled={saving || (reviewStatus === "Approved" ? !confirmed : !reviewNote.trim())} onClick={() => { if (reviewTarget) void reviewDocument(reviewTarget.id, reviewStatus); }}>{saving ? "Saving review…" : "Save review"}</Button></DialogFooter>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" disabled={saving} onClick={() => setReviewTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={saving || (reviewStatus === "Approved" ? !confirmed : !reviewNote.trim())}
+              onClick={() => {
+                if (reviewTarget) void reviewDocument(reviewTarget.id, reviewStatus);
+              }}>
+              {saving ? "Saving review…" : "Save review"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -655,20 +760,52 @@ export function DriverDetail({
             <DialogTitle>Edit driver</DialogTitle>
             <DialogDescription>Update contact, location, vehicle and verification details.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={(event) => { event.preventDefault(); void saveProfile(new FormData(event.currentTarget)); }}>
-            <div className="grid gap-4 p-5 sm:grid-cols-2">
-              <Field label="Full name" htmlFor="driver-name"><Input id="driver-name" name="name" defaultValue={driver.name} required /></Field>
-              <Field label="Email" htmlFor="driver-email"><Input id="driver-email" name="email" type="email" defaultValue={driver.email} /></Field>
-              <Field label="Phone" htmlFor="driver-phone"><Input id="driver-phone" name="phone" defaultValue={driver.phone} /></Field>
-              <Field label="Location" htmlFor="driver-location"><Input id="driver-location" name="location" defaultValue={driver.location} required /></Field>
-              <Field label="Vehicle make" htmlFor="driver-make"><Input id="driver-make" name="vehicleMake" defaultValue={driver.vehicleMake} required /></Field>
-              <Field label="Vehicle model" htmlFor="driver-model"><Input id="driver-model" name="vehicleModel" defaultValue={driver.vehicleModel} required /></Field>
-              <Field label="Vehicle year" htmlFor="driver-year"><Input id="driver-year" name="vehicleYear" type="number" min="1980" max="2100" defaultValue={driver.vehicleYear} required /></Field>
-              <Field label="Verification notes" htmlFor="driver-checks"><Input id="driver-checks" name="checks" defaultValue={driver.checks} required /></Field>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveProfile(new FormData(event.currentTarget));
+            }}>
+            <div className="grid gap-4 px-6 py-5 sm:grid-cols-2">
+              <Field label="Full name" htmlFor="driver-name">
+                <Input id="driver-name" name="name" defaultValue={driver.name} required />
+              </Field>
+              <Field label="Email" htmlFor="driver-email">
+                <Input id="driver-email" name="email" type="email" defaultValue={driver.email} />
+              </Field>
+              <Field label="Phone" htmlFor="driver-phone">
+                <Input id="driver-phone" name="phone" defaultValue={driver.phone} />
+              </Field>
+              <Field label="Location" htmlFor="driver-location">
+                <Input id="driver-location" name="location" defaultValue={driver.location} required />
+              </Field>
+              <Field label="Vehicle make" htmlFor="driver-make">
+                <Input id="driver-make" name="vehicleMake" defaultValue={driver.vehicleMake} required />
+              </Field>
+              <Field label="Vehicle model" htmlFor="driver-model">
+                <Input id="driver-model" name="vehicleModel" defaultValue={driver.vehicleModel} required />
+              </Field>
+              <Field label="Vehicle year" htmlFor="driver-year">
+                <Input
+                  id="driver-year"
+                  name="vehicleYear"
+                  type="number"
+                  min="1980"
+                  max="2100"
+                  defaultValue={driver.vehicleYear}
+                  required
+                />
+              </Field>
+              <Field label="Verification notes" htmlFor="driver-checks">
+                <Input id="driver-checks" name="checks" defaultValue={driver.checks} required />
+              </Field>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
-              <Button type="submit" className="bg-[#1877F2] hover:bg-[#166FE5]" disabled={saving}>{saving ? "Saving..." : "Save changes"}</Button>
+              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving..." : "Save changes"}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -682,13 +819,15 @@ export function DriverDetail({
               The driver will be removed from active CRM lists. Trip history and audit records will be retained.
             </DialogDescription>
           </DialogHeader>
-          <div className="p-5">
-            <div className="rounded-lg border border-[#FECACA] bg-[#FFF8F7] p-4 text-sm leading-6 text-[#B42318]">
+          <div className="px-6 py-5">
+            <Notice tone="danger" icon={AlertTriangle} className="text-sm font-medium leading-6">
               This action prevents the driver from being treated as an active operational record. It does not erase historical data.
-            </div>
+            </Notice>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setRemoveOpen(false)}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={() => setRemoveOpen(false)}>
+              Cancel
+            </Button>
             <Button type="button" variant="destructive" onClick={() => void removeDriver()} disabled={saving}>
               <Trash2 />
               {saving ? "Removing..." : "Remove driver"}
@@ -696,15 +835,22 @@ export function DriverDetail({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </DetailShell>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function SummaryStat({ label, value, small }: { label: string; value: string; small?: boolean }) {
   return (
-    <div className="rounded-lg border border-[#EAECF0] bg-[#F9FAFB] p-4">
-      <div className="text-[10px] font-semibold uppercase tracking-[.08em] text-[#98A2B3]">{label}</div>
-      <div className="mt-2 text-sm font-semibold text-[#344054]">{value}</div>
+    <div className="flex min-w-0 flex-col justify-between gap-2 bg-ink-raised px-4 py-4 sm:px-5">
+      <dt className="text-xs font-semibold text-on-ink-muted">{label}</dt>
+      <dd
+        className={
+          small
+            ? "text-[15px] font-bold leading-snug text-on-ink"
+            : "font-display tabular text-[34px] text-lime sm:text-[40px]"
+        }>
+        {value}
+      </dd>
     </div>
   );
 }
