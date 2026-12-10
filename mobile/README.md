@@ -57,13 +57,15 @@ If a booking request loses its connection, check **My Trips** before reserving a
 5. Mark the ride on schedule or boarding and share location when permissions and account preferences permit it.
 6. Confirm completion or cancellation. These operations close the ride and update passenger bookings in one transaction. Closed rides cannot reopen; boarding cannot revert to an editable state. Late payment settlement preserves cancelled or completed booking states.
 
-Native apps use Google Maps on Android and Apple Maps on iOS. Expo Web renders a route overview from backend coordinates, including the driver's latest position, without importing native map code.
+Native apps use Google Maps on Android, and on iOS when an iOS key is set (Apple Maps otherwise), with a live traffic layer that riders and drivers can toggle. Drivers get turn-by-turn directions by handing off to Google Maps, Waze or Apple Maps. Expo Web renders a route overview from backend coordinates, including the driver's latest position, without importing native map code.
+
+Trip search suggests towns and suburbs from Google Places as people type (nearest first, with the province underneath), and "Use my current location" takes a precise GPS fix and shows the street and suburb from Google's geocoder. Both go through the backend (`/api/public/places`, `/api/public/places/reverse`) using its server-only `GOOGLE_MAPS_SERVER_KEY`. Without that key the app uses its built-in town list and the phone's own geocoder.
 
 ## Build and device verification
 
 Preview and production EAS profiles include the deployed API URL so builds do not fall back to localhost. Deploy the current `web/` backend before testing the new reservation release and driver passenger-list endpoints. No schema migration is needed for these changes.
 
-Configure `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` in the chosen EAS environment for Android maps, restricted to the app package and signing certificate. `app.config.js` passes it to the Maps config plugin. SecureStore and background location plugins are included in `app.json`.
+Configure `GOOGLE_MAPS_API_KEY` in the chosen EAS environment: one key with Maps SDK for Android and Maps SDK for iOS enabled and no application restriction. For tighter restrictions, use `GOOGLE_MAPS_ANDROID_API_KEY` (restricted to the app package and signing certificate) and `GOOGLE_MAPS_IOS_API_KEY` (restricted to the bundle id) instead; each overrides the shared key. `app.config.js` passes them to the react-native-maps config plugin at build time. SecureStore and background location plugins are included in `app.json`.
 
 ```sh
 cd mobile

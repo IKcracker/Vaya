@@ -27,6 +27,7 @@ import {
   updateDriverTripStatus,
 } from "@/lib/auth";
 import { getRoutePreview, RoutePreview } from "@/lib/api";
+import { startNavigation } from "@/lib/navigation";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 /** The operational steps a ride moves through before it closes. */
@@ -511,6 +512,38 @@ export default function DriverTripScreen() {
             <HeroTile icon="wallet" label="Expected" value={expected} accent />
           </View>
         </Animated.View>
+
+        {/* Directions: to the pickup until passengers board, then to the destination. */}
+        {active ? (
+          <Animated.View entering={enter(1)}>
+            <PressableScale
+              scaleTo={0.98}
+              accessibilityRole="button"
+              accessibilityHint="Opens Google Maps or Waze with directions"
+              onPress={() =>
+                startNavigation(
+                  trip.status === "Boarding"
+                    ? { place: trip.to, coordinate: route?.destination }
+                    : { place: trip.from, coordinate: route?.origin },
+                )
+              }
+              style={styles.row}
+            >
+              <View style={styles.rowIcon}>
+                <AppIcon name="road" size={18} color={C.primary} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>
+                  {trip.status === "Boarding" ? "Navigate to " + trip.to : "Navigate to pickup"}
+                </Text>
+                <Text style={styles.rowText}>
+                  Fastest route with live traffic in Google Maps or Waze
+                </Text>
+              </View>
+              <AppIcon name="onward" size={16} color={C.placeholder} />
+            </PressableScale>
+          </Animated.View>
+        ) : null}
 
         {editable ? (
           <Animated.View entering={enter(1)}>
