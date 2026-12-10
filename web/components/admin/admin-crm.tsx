@@ -983,7 +983,7 @@ export function AdminCrm() {
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-330 p-4 sm:p-6 lg:p-8">
+        <div className="w-full p-4 sm:p-6 lg:p-8 2xl:px-10">
           {active === "overview" ? (
             <Overview driverRows={driverRecords} tripRows={tripRecords} safetyRows={safetyRecords} activityLog={activityLog} onOpenDrivers={() => setModule("drivers")} onOpenSafety={() => setModule("safety")} onReviewDriver={openDriverReview} />
           ) : null}

@@ -61,22 +61,10 @@ export function VayaLogo({
 }
 
 /** Slim ink strip at the top of every admin record page. */
-export function AdminDetailBar({
-  section,
-  record,
-  width = "wide",
-}: {
-  section: string;
-  record: string;
-  width?: "wide" | "narrow";
-}) {
+export function AdminDetailBar({ section, record }: { section: string; record: string }) {
   return (
     <header data-surface="ink" className="sticky top-0 z-30 border-b border-ink-line bg-ink text-on-ink">
-      <div
-        className={cn(
-          "mx-auto flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8",
-          width === "wide" ? "max-w-[1440px]" : "max-w-[1200px]"
-        )}>
+      <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8 2xl:px-10">
         <Link href="/admin" aria-label="Vaya Admin CRM" className="shrink-0 rounded-xl">
           <VayaLogo size="sm" />
         </Link>
@@ -101,28 +89,20 @@ export function AdminDetailBar({
   );
 }
 
-/** Page frame for a record: canvas background, ink strip, centred content column. */
+/** Page frame for a record: canvas background, ink strip, content across the full width. */
 export function DetailShell({
   section,
   record,
-  width = "wide",
   children,
 }: {
   section: string;
   record: string;
-  width?: "wide" | "narrow";
   children: ReactNode;
 }) {
   return (
     <div className="min-h-screen bg-canvas text-body">
-      <AdminDetailBar section={section} record={record} width={width} />
-      <main
-        className={cn(
-          "mx-auto px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-8",
-          width === "wide" ? "max-w-[1440px]" : "max-w-[1200px]"
-        )}>
-        {children}
-      </main>
+      <AdminDetailBar section={section} record={record} />
+      <main className="px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-8 2xl:px-10">{children}</main>
     </div>
   );
 }
