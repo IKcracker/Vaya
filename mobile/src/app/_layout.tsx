@@ -2,7 +2,7 @@ import { TravelModeProvider } from "@/providers/travel-mode-provider";
 import { RetryButton } from "@/components/retry-button";
 import { Themes } from "@/constants/design";
 import { themedStyles } from "@/hooks/use-design";
-import { AppearanceProvider, LightOnly, useColorScheme } from "@/providers/appearance-provider";
+import { AppearanceProvider, useColorScheme } from "@/providers/appearance-provider";
 import {
   DarkTheme,
   DefaultTheme,
@@ -127,9 +127,6 @@ const useStartupStyles = themedStyles((C) => ({
   },
 }));
 
-/** Driver screens keep their light design whatever the appearance setting. */
-const LIGHT_ONLY = /^(driver-|add-vehicle|earnings)/;
-
 /** Navigation colours (screen backgrounds behind transitions) matched to the app's palette. */
 const navigationThemes = {
   light: { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: Themes.light.color.background, card: Themes.light.color.surface, text: Themes.light.color.text, border: Themes.light.color.border, primary: Themes.light.color.primary } },
@@ -154,10 +151,7 @@ function ThemedRoot() {
         <ThemeProvider value={navigationThemes[colorScheme]}>
           <AnimatedSplashOverlay />
           <StartupRoute />
-          <Stack
-            screenOptions={{ headerShown: false }}
-            screenLayout={({ route, children }) => (LIGHT_ONLY.test(route.name) ? <LightOnly>{children}</LightOnly> : children)}
-          >
+          <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="auth" />
@@ -179,6 +173,7 @@ function ThemedRoot() {
             <Stack.Screen name="add-vehicle" />
             <Stack.Screen name="driver-verification" />
             <Stack.Screen name="earnings" />
+            <Stack.Screen name="driver-reports" />
             <Stack.Screen name="profile-edit" />
             <Stack.Screen name="profile-payments" />
             <Stack.Screen name="profile-safety" />

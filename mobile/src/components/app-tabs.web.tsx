@@ -29,7 +29,7 @@ export default function AppTabs() {
       </View>
     );
   const driving = mode === "driver";
-  const dark = scheme === "dark" || driving;
+  const dark = scheme === "dark";
   return (
     <Tabs style={styles.root}>
       <TabSlot style={styles.content} />
@@ -62,9 +62,8 @@ function TabButton({
   onPress,
   ...props
 }: TabButtonProps) {
-  const { mode } = useTravelMode();
-  const dark = useColorScheme() === "dark" || mode === "driver";
-  // Docked bar: white in light mode, ink in dark mode and for drivers. On ink the selected tab
+  const dark = useColorScheme() === "dark";
+  // Docked bar: white in light mode, ink in dark mode. On ink the selected tab
   // turns lime; on white its icon sits on a soft lime pill (lime text is unreadable on white).
   const iconColor = isFocused ? (dark ? C.lime : C.ink) : dark ? C.onInkMuted : C.muted;
   return (

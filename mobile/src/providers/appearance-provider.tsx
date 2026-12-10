@@ -1,5 +1,4 @@
 import * as SecureStore from "expo-secure-store";
-import { StatusBar } from "expo-status-bar";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Appearance, Platform, useColorScheme as useSystemScheme } from "react-native";
 
@@ -12,8 +11,6 @@ const PreferenceContext = createContext<{ preference: AppearancePreference; setP
   preference: "system",
   setPreference: () => {},
 });
-/** Lets part of the tree (the driver screens) keep one appearance whatever the setting. */
-const ForcedScheme = createContext<Scheme | null>(null);
 
 async function readPreference(): Promise<AppearancePreference> {
   const value = Platform.OS === "web" ? (typeof localStorage === "undefined" ? null : localStorage.getItem(KEY)) : await SecureStore.getItemAsync(KEY);
@@ -56,22 +53,11 @@ export function useAppearancePreference() {
   return useContext(PreferenceContext);
 }
 
-/** The appearance to draw with: a forced scheme, then the person's choice, then the phone's setting. */
+/** The appearance to draw with: the person's choice, then the phone's setting. */
 export function useColorScheme(): Scheme {
-  const forced = useContext(ForcedScheme);
   const { preference } = useContext(PreferenceContext);
   const system = useSystemScheme();
-  if (forced) return forced;
   if (preference !== "system") return preference;
   return system === "dark" ? "dark" : "light";
 }
 
-/** Keeps its children in the light appearance (screens that have not been given a dark design). */
-export function LightOnly({ children }: { children: ReactNode }) {
-  return (
-    <ForcedScheme.Provider value="light">
-      <StatusBar style="dark" />
-      {children}
-    </ForcedScheme.Provider>
-  );
-}
