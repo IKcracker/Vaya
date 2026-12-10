@@ -811,7 +811,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 10,
   },
-  vehicleOptionActive: { borderColor: "#FF6B2C", backgroundColor: "#FAF6F3" },
+  vehicleOptionActive: { borderColor: "#D4FF3A", backgroundColor: "#F4F5F1" },
   vehicleRadio: {
     width: 18,
     height: 18,
@@ -829,7 +829,7 @@ const styles = StyleSheet.create({
     backgroundColor: BLUE,
   },
   vehicleName: { color: TEXT, fontSize: 15, fontWeight: "600", flexShrink: 1 },
-  vehicleNameActive: { color: "#B8410C" },
+  vehicleNameActive: { color: "#4D6B00" },
   vehicleMeta: { color: MUTED, fontSize: 12, marginTop: 3, flexShrink: 1 },
   primaryVehicleBadge: {
     borderRadius: 999,
@@ -906,7 +906,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   schedulePressed: {
-    borderColor: "#FF6B2C",
+    borderColor: "#D4FF3A",
     backgroundColor: "#F7F8F3",
   },
   scheduleIcon: {
@@ -1034,7 +1034,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   quickFareActive: {
-    borderColor: "#FF6B2C",
+    borderColor: "#D4FF3A",
     backgroundColor: Design.color.primarySoft,
   },
   quickFareText: {
@@ -1088,7 +1088,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#241D18",
+    borderTopColor: "#1E1F1D",
     flexDirection: "row",
     justifyContent: "space-between",
   },

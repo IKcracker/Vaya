@@ -1,5 +1,5 @@
 /**
- * Sunset building blocks (light and dark). Screens compose these instead of restyling
+ * Volt building blocks (light and dark). Screens compose these instead of restyling
  * buttons, chips and headers one by one, so the app stays consistent.
  */
 import type { ReactNode } from "react";
@@ -18,7 +18,7 @@ import { themedStyles, useColors, useDesign } from "@/hooks/use-design";
 
 export type ButtonVariant = "lime" | "ink" | "outline" | "danger";
 
-/** Full-width pill button. `lime` is the one main action on a screen (sunset orange). */
+/** Full-width pill button. `lime` is the one main action on a screen (neon lime). */
 export function Button({
   label,
   onPress,
@@ -81,7 +81,7 @@ export function Button({
 
 function makeButtonVariants(C: ColorTokens, t: Theme) {
   return {
-    // The main action: bright sunset orange (named for the old lime brand colour) with dark text.
+    // The main action: neon lime with ink text.
     lime: {
       container: { backgroundColor: C.lime, boxShadow: t.shadow.button },
       pressed: { backgroundColor: C.limePressed },

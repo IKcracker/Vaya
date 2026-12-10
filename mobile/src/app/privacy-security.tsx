@@ -248,7 +248,7 @@ function ToggleRow({
           disabled={disabled}
           value={value}
           onValueChange={onValueChange}
-          trackColor={{ false: dark ? C.inkLine : C.border, true: C.lime }}
+          trackColor={{ false: dark ? C.inkLine : C.border, true: C.mark }}
           ios_backgroundColor={dark ? C.inkLine : C.border}
           thumbColor={KNOB}
           {...WEB_KNOB}

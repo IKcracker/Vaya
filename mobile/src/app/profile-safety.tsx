@@ -340,7 +340,7 @@ const useStyles = themedStyles((C, t) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  radioSelected: { borderColor: C.lime, backgroundColor: C.lime },
+  radioSelected: { borderColor: C.mark, backgroundColor: C.mark },
   divider: { height: 1, marginLeft: 64, backgroundColor: C.divider },
   loadingRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16 },
   skeletonTile: { width: 36, height: 36, borderRadius: 12 },
@@ -371,7 +371,7 @@ const useStyles = themedStyles((C, t) => ({
     fontSize: 16,
     fontWeight: "600",
   },
-  inputFocused: { borderColor: C.lime },
+  inputFocused: { borderColor: C.mark },
   textarea: { minHeight: 130, paddingTop: 14, fontWeight: "500" },
 
   success: {

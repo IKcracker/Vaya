@@ -1,7 +1,7 @@
 import { Text, View } from "react-native";
 import { themedStyles } from "@/hooks/use-design";
 
-/** Vaya logo: ink tile with a sunset-orange "v". `inverted` is for ink backgrounds. */
+/** Vaya logo: ink tile with a lime "v". `inverted` is for ink backgrounds. */
 export function BrandMark({ inverted = false, compact = false }: { inverted?: boolean; compact?: boolean }) {
   const styles = useStyles();
   return (

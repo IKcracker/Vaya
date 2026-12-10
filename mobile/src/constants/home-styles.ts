@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { Palettes, SUNSET, type Palette } from "./design";
+import { Palettes, VOLT, type Palette } from "./design";
 import { PILL_HEIGHT, PILL_RADIUS } from "@/components/search-sheet";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 
@@ -17,7 +17,7 @@ function makeHomeStyles(p: Palette) {
     // Greeting.
     head: { flexDirection: "row", alignItems: "center", gap: 12, height: 56 },
     who: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
-    ring: { width: 50, height: 50, borderRadius: 25, padding: 2, borderWidth: 2, borderColor: p.accent, boxShadow: p.glow },
+    ring: { width: 50, height: 50, borderRadius: 25, padding: 2, borderWidth: 2, borderColor: p.mark, boxShadow: p.glow },
     avatar: { flex: 1, borderRadius: 22, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: p.raised },
     avatarImage: { width: "100%", height: "100%" },
     avatarText: { color: p.text, fontSize: 14, fontWeight: "700" },
@@ -60,10 +60,10 @@ function makeHomeStyles(p: Palette) {
     noticeText: { flex: 1, color: p.muted, fontSize: 13.5, lineHeight: 19 },
 
     // Hero: the one bright card on the screen.
-    hero: { padding: 16, borderRadius: 28, overflow: "hidden", backgroundColor: p.accent, backgroundImage: SUNSET, boxShadow: "0px 18px 40px rgba(255, 107, 44, " + (p.dark ? 0.28 : 0.32) + ")" },
+    hero: { padding: 16, borderRadius: 28, overflow: "hidden", backgroundColor: p.accent, backgroundImage: VOLT, boxShadow: "0px 18px 40px rgba(212, 255, 58, " + (p.dark ? 0.28 : 0.32) + ")" },
     heroSkeleton: { height: 196, borderRadius: 28 },
     heroTop: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-    eyebrow: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", height: 24, paddingHorizontal: 9, borderRadius: 12, backgroundColor: "rgba(26, 14, 8, 0.12)" },
+    eyebrow: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", height: 24, paddingHorizontal: 9, borderRadius: 12, backgroundColor: "rgba(11, 11, 12, 0.12)" },
     eyebrowDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: onHero },
     eyebrowText: { color: onHero, fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
     heroTitle: { color: onHero, fontSize: 21, lineHeight: 26, fontWeight: "800", letterSpacing: -0.6, marginTop: 10 },
@@ -72,7 +72,7 @@ function makeHomeStyles(p: Palette) {
     ringUnit: { color: onHero, fontSize: 10.5, fontWeight: "800", letterSpacing: 0.5, marginTop: -2 },
     legs: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
     legTime: { color: onHero, fontSize: 20, fontWeight: "800", letterSpacing: -0.4 },
-    legRule: { flex: 1, height: 0, borderTopWidth: 1.5, borderStyle: "dashed", borderColor: "rgba(26, 14, 8, 0.4)" },
+    legRule: { flex: 1, height: 0, borderTopWidth: 1.5, borderStyle: "dashed", borderColor: "rgba(11, 11, 12, 0.4)" },
     legCar: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: onHero },
     heroFoot: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16 },
     heroButton: { height: 42, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 16, paddingRight: 6, borderRadius: 21, backgroundColor: onHero },
@@ -82,14 +82,14 @@ function makeHomeStyles(p: Palette) {
 
     // Week strip: rides per day as dots; the chosen day filters the rides.
     week: { flexDirection: "row", gap: 6 },
-    weekIndicator: { position: "absolute", top: 0, bottom: 0, left: 0, borderRadius: 16, borderWidth: 1.5, borderColor: p.accent, backgroundColor: p.accentSoft, boxShadow: p.glow },
+    weekIndicator: { position: "absolute", top: 0, bottom: 0, left: 0, borderRadius: 16, borderWidth: 1.5, borderColor: p.mark, backgroundColor: p.accentSoft, boxShadow: p.glow },
     day: { flex: 1, height: 72, alignItems: "center", justifyContent: "center", gap: 3, borderRadius: 16, backgroundColor: p.card, borderWidth: 1, borderColor: p.line },
     dayChosen: { backgroundColor: "transparent", borderColor: "transparent" },
     dayEmpty: { opacity: 0.45 },
     dayTop: { color: p.muted, fontSize: 11.5, fontWeight: "600" },
     dayNumber: { color: p.text, fontSize: 17, fontWeight: "800", fontVariant: ["tabular-nums"] },
     dots: { flexDirection: "row", gap: 3, height: 5, alignItems: "center" },
-    dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: p.accent },
+    dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: p.mark },
     dotNone: { width: 4, height: 4, borderRadius: 2, backgroundColor: p.lineStrong },
 
     // Ride tickets.
@@ -125,7 +125,7 @@ function makeHomeStyles(p: Palette) {
 
     // Driver invitation.
     drive: { padding: 18, borderRadius: 28, overflow: "hidden", backgroundColor: p.card, borderWidth: 1, borderColor: p.line, boxShadow: p.shadow },
-    driveGlow: { ...StyleSheet.absoluteFill, backgroundImage: "radial-gradient(circle at 100% 0%, rgba(255, 107, 44, " + (p.dark ? 0.38 : 0.22) + ") 0%, rgba(255, 107, 44, 0) 60%)" },
+    driveGlow: { ...StyleSheet.absoluteFill, backgroundImage: "radial-gradient(circle at 100% 0%, rgba(212, 255, 58, " + (p.dark ? 0.38 : 0.22) + ") 0%, rgba(212, 255, 58, 0) 60%)" },
     driveHead: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
     driveKicker: { color: p.accentText, fontSize: 12.5, fontWeight: "700" },
     driveTitle: { color: p.text, fontSize: 19, lineHeight: 24, fontWeight: "800", letterSpacing: -0.5, marginTop: 3 },
@@ -139,8 +139,8 @@ function makeHomeStyles(p: Palette) {
 
     // Light on the hero card that moves with the phone's tilt.
     lights: { ...StyleSheet.absoluteFill, overflow: "hidden", borderRadius: 28 },
-    lightWarm: { ...StyleSheet.absoluteFill, backgroundImage: "linear-gradient(135deg, #FFC15E 0%, #FF9A3D 45%, #FF7A2C 100%)" },
-    lightRose: { ...StyleSheet.absoluteFill, backgroundImage: "linear-gradient(135deg, #FF6A7A 0%, #FF4F6D 40%, #F0521C 100%)" },
+    lightWarm: { ...StyleSheet.absoluteFill, backgroundImage: "linear-gradient(135deg, #F2FF9E 0%, #D4FF3A 45%, #A8E000 100%)" },
+    lightRose: { ...StyleSheet.absoluteFill, backgroundImage: "linear-gradient(135deg, #7CFFD4 0%, #3BE8B0 40%, #BDF01C 100%)" },
     lightSun: {
       position: "absolute",
       top: -150,
@@ -148,7 +148,7 @@ function makeHomeStyles(p: Palette) {
       width: 300,
       height: 300,
       borderRadius: 150,
-      backgroundImage: "radial-gradient(circle, rgba(255, 240, 220, 0.8) 0%, rgba(255, 240, 220, 0) 62%)",
+      backgroundImage: "radial-gradient(circle, rgba(250, 255, 225, 0.8) 0%, rgba(250, 255, 225, 0) 62%)",
     },
     lightSheen: {
       position: "absolute",
@@ -160,7 +160,7 @@ function makeHomeStyles(p: Palette) {
     },
 
     // Location chip at the front of the quick destinations.
-    hereChip: { height: 34, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 10, paddingRight: 13, borderRadius: 17, backgroundColor: p.accentSoft, borderWidth: 1, borderColor: p.dark ? "rgba(255, 107, 44, 0.35)" : "#FFD3BD" },
+    hereChip: { height: 34, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 10, paddingRight: 13, borderRadius: 17, backgroundColor: p.accentSoft, borderWidth: 1, borderColor: p.dark ? "rgba(212, 255, 58, 0.35)" : "#D9F09A" },
     hereText: { color: p.accentText, fontSize: 13.5, fontWeight: "700" },
 
     // Suggested routes.
@@ -195,16 +195,17 @@ function makeHomeStyles(p: Palette) {
     glanceBarCountPeak: { color: p.accentText },
     glanceTrack: { flex: 1, alignSelf: "stretch", alignItems: "center", justifyContent: "flex-end" },
     glanceBar: { width: "74%", maxWidth: 30, borderRadius: 8, backgroundColor: p.accentSoft, transformOrigin: "bottom" },
-    glanceBarPeak: { backgroundColor: p.accent, backgroundImage: SUNSET, boxShadow: p.glow },
+    glanceBarPeak: { backgroundColor: p.accent, backgroundImage: VOLT, boxShadow: p.glow },
     glanceBarEmpty: { backgroundColor: p.lineStrong },
     glanceDay: { color: p.muted, fontSize: 11, fontWeight: "600" },
     glanceDayPeak: { color: p.text, fontWeight: "800" },
-    glanceTiles: { flexDirection: "row", gap: 10 },
-    glanceTile: { flex: 1, padding: 12, borderRadius: 20, backgroundColor: p.card, borderWidth: 1, borderColor: p.line, boxShadow: p.shadow },
-    glanceIcon: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: p.accentSoft, marginBottom: 8 },
+    // One card split into three columns by hairlines, like an activity summary.
+    glanceTiles: { flexDirection: "row", paddingVertical: 16, borderRadius: 24, backgroundColor: p.card, borderWidth: 1, borderColor: p.line, boxShadow: p.shadow },
+    glanceTile: { flex: 1, alignItems: "center", gap: 4, paddingHorizontal: 8 },
+    glanceTileDivider: { borderLeftWidth: 1, borderLeftColor: p.line },
     glanceValue: { color: p.text, fontSize: 20, fontWeight: "800", letterSpacing: -0.6 },
-    glanceTileLabel: { color: p.text, fontSize: 12.5, fontWeight: "700", marginTop: 2 },
-    glanceNote: { color: p.faint, fontSize: 11, marginTop: 1 },
+    glanceTileLabel: { color: p.muted, fontSize: 12, marginTop: 4 },
+    glanceNote: { color: p.faint, fontSize: 11, textAlign: "center" },
 
     // How Vaya works: three numbered steps joined by a rail.
     steps: { padding: 16, borderRadius: 24, backgroundColor: p.card, borderWidth: 1, borderColor: p.line, boxShadow: p.shadow },

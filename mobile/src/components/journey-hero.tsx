@@ -8,7 +8,7 @@ import { AppIcon } from "./app-icon";
 export const journeyImage = require("../../assets/images/journey-hero.png");
 
 /**
- * Photo hero for the welcome and sign-in screens. The copy sits on a warm shade over the
+ * Photo hero for the welcome and sign-in screens. The copy sits on a dark shade over the
  * photo, so it stays white in both appearances.
  */
 export function JourneyHero({ title, subtitle, eyebrow = "GO TOGETHER", compact = false, showTag = true, children }: {
@@ -38,9 +38,9 @@ const useStyles = themedStyles((C, t) => ({
   compact: { minHeight: 190, borderRadius: Design.radius.card },
   shade: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(23, 18, 15, 0.44)",
+    backgroundColor: "rgba(12, 13, 11, 0.44)",
     backgroundImage:
-      "radial-gradient(circle at 100% 100%, rgba(255, 107, 44, 0.34) 0%, rgba(255, 107, 44, 0) 58%), linear-gradient(180deg, rgba(23, 18, 15, 0) 40%, rgba(23, 18, 15, 0.4) 100%)",
+      "radial-gradient(circle at 100% 100%, rgba(212, 255, 58, 0.34) 0%, rgba(212, 255, 58, 0) 58%), linear-gradient(180deg, rgba(12, 13, 11, 0) 40%, rgba(12, 13, 11, 0.4) 100%)",
   },
   copy: { padding: 24, flex: 1, justifyContent: "center", paddingBottom: 45 },
   eyebrowRow: {
@@ -52,7 +52,7 @@ const useStyles = themedStyles((C, t) => ({
     paddingHorizontal: 10,
     borderRadius: 13,
     marginBottom: 14,
-    backgroundColor: "rgba(23, 18, 15, 0.42)",
+    backgroundColor: "rgba(12, 13, 11, 0.42)",
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.16)",
   },
@@ -69,7 +69,7 @@ const useStyles = themedStyles((C, t) => ({
     paddingHorizontal: 11,
     paddingVertical: 7,
     borderRadius: Design.radius.pill,
-    backgroundColor: "rgba(23, 18, 15, 0.55)",
+    backgroundColor: "rgba(12, 13, 11, 0.55)",
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.14)",
     flexDirection: "row",

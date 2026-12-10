@@ -13,12 +13,12 @@ import { Odometer } from "./ui/odometer";
 import { RouteShape } from "./ui/route-shape";
 
 // The pass is a dark card in both appearances, so its map stays dark too.
-const MAP_DARK = "#1F1915";
+const MAP_DARK = "#161716";
 const GRID = "rgba(255, 255, 255, 0.045)";
-const GLASS = "rgba(23, 18, 15, 0.8)";
+const GLASS = "rgba(12, 13, 11, 0.8)";
 // Pastel avatar tints read the same in light and dark, so their initials stay dark.
-const AVATAR_TINTS = ["#FFE3D3", "#DCEBFA", "#FBE7D3", "#EAE3F7", "#D6F0EA"];
-const AVATAR_INK = "#1A120E";
+const AVATAR_TINTS = ["#EDFAC8", "#DCEBFA", "#FBE7D3", "#EAE3F7", "#D6F0EA"];
+const AVATAR_INK = "#0C0D0B";
 
 /** Faint map grid behind route drawings on dark cards. */
 function MapCanvas({ width, height }: { width: number; height: number }) {
@@ -86,7 +86,7 @@ export function PassengerJourneyCard({
           height={150}
           stroke={3}
           color={C.lime}
-          glow="rgba(255, 107, 44, 0.16)"
+          glow="rgba(212, 255, 58, 0.16)"
           glowWidth={14}
           ends="onInk"
           marker={travelled}
@@ -203,12 +203,12 @@ const useStyles = themedStyles((C, t) => ({
     backgroundColor: C.ink,
     borderWidth: t.dark ? 1 : 0,
     borderColor: C.border,
-    boxShadow: t.dark ? t.shadow.float : "0px 18px 40px rgba(23, 18, 15, 0.22)",
+    boxShadow: t.dark ? t.shadow.float : "0px 18px 40px rgba(12, 13, 11, 0.22)",
   },
   passMap: { height: 150, backgroundColor: MAP_DARK },
   mapGlow: {
     ...StyleSheet.absoluteFill,
-    backgroundImage: "radial-gradient(circle at 100% 0%, rgba(255, 107, 44, 0.2) 0%, rgba(255, 107, 44, 0) 55%)",
+    backgroundImage: "radial-gradient(circle at 100% 0%, rgba(212, 255, 58, 0.2) 0%, rgba(212, 255, 58, 0) 55%)",
   },
   mapChips: { position: "absolute", top: 12, left: 12, right: 12, flexDirection: "row", justifyContent: "space-between" },
   glassChip: {

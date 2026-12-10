@@ -916,7 +916,7 @@ const useStyles = themedStyles((C, t) => ({
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: t.dark ? "rgba(0, 0, 0, 0.6)" : "rgba(23, 18, 15, 0.45)",
+    backgroundColor: t.dark ? "rgba(0, 0, 0, 0.6)" : "rgba(12, 13, 11, 0.45)",
   },
   backdrop: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
   sheetWrap: {
@@ -987,7 +987,7 @@ const useStyles = themedStyles((C, t) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  dayToday: { borderWidth: 1.5, borderColor: C.lime },
+  dayToday: { borderWidth: 1.5, borderColor: C.mark },
   dayPressed: { backgroundColor: C.field },
   daySelected: { backgroundColor: C.lime, borderColor: C.lime, boxShadow: t.shadow.button },
   dayText: { color: C.text, fontSize: 15, fontWeight: "600", fontVariant: ["tabular-nums"] },

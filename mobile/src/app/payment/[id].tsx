@@ -718,7 +718,7 @@ const useStyles = themedStyles((C, t) => ({
     left: 0,
     right: 0,
     height: 220,
-    backgroundImage: `radial-gradient(circle at 100% 0%, rgba(255, 107, 44, ${t.dark ? 0.22 : 0.14}) 0%, rgba(255, 107, 44, 0) 62%)`,
+    backgroundImage: `radial-gradient(circle at 100% 0%, rgba(212, 255, 58, ${t.dark ? 0.22 : 0.14}) 0%, rgba(212, 255, 58, 0) 62%)`,
   },
   receiptTop: { padding: 20, paddingBottom: 18 },
   receiptHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },

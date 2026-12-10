@@ -100,11 +100,12 @@ export function WeekGlance({
           label="Cheapest seat"
           note={cheapest ? cheapest.from + " → " + cheapest.to : "No fares yet"}
           step={step + 2}
+          divider
         />
         {near !== null ? (
-          <GlanceTile icon="locate" value={String(near)} label="Near you" note={"within " + NEAR_KM + " km"} step={step + 3} />
+          <GlanceTile icon="locate" value={String(near)} label="Near you" note={"within " + NEAR_KM + " km"} step={step + 3} divider />
         ) : (
-          <GlanceTile icon="pin" value={String(places)} label="Destinations" note="towns to go to" step={step + 3} />
+          <GlanceTile icon="pin" value={String(places)} label="Destinations" note="towns to go to" step={step + 3} divider />
         )}
       </View>
     </View>
@@ -175,18 +176,17 @@ function GlanceBar({
   );
 }
 
-function GlanceTile({ icon, value, label, note, step }: { icon: AppIconName; value: string; label: string; note: string; step: number }) {
+/** One column of the stats card: icon, label, the number, and what it counts. */
+function GlanceTile({ icon, value, label, note, step, divider = false }: { icon: AppIconName; value: string; label: string; note: string; step: number; divider?: boolean }) {
   const styles = useHomeStyles();
   const p = usePalette();
   return (
-    <Animated.View entering={enter(step)} style={styles.glanceTile} accessible accessibilityLabel={label + ": " + value + ", " + note}>
-      <View style={styles.glanceIcon}>
-        <AppIcon name={icon} size={14} color={p.accentText} />
-      </View>
-      <Odometer value={value} height={26} style={styles.glanceValue} delay={350 + step * 40} stagger={30} />
+    <Animated.View entering={enter(step)} style={[styles.glanceTile, divider && styles.glanceTileDivider]} accessible accessibilityLabel={label + ": " + value + ", " + note}>
+      <AppIcon name={icon} size={20} color={p.accentText} />
       <Text style={styles.glanceTileLabel} numberOfLines={1}>
         {label}
       </Text>
+      <Odometer value={value} height={26} style={styles.glanceValue} delay={350 + step * 40} stagger={30} />
       <Text style={styles.glanceNote} numberOfLines={1}>
         {note}
       </Text>

@@ -14,7 +14,7 @@ const LIGHT_MAP_STYLE: MapStyleElement[] = [];
 
 const D = Themes.dark.color;
 /**
- * A warm night map for the dark appearance, built from the dark palette. Google Maps only:
+ * A night map for the dark appearance, built from the dark palette. Google Maps only:
  * Apple Maps follows `userInterfaceStyle` instead.
  */
 const DARK_MAP_STYLE: MapStyleElement[] = [
@@ -24,7 +24,7 @@ const DARK_MAP_STYLE: MapStyleElement[] = [
   { elementType: "labels.text.stroke", stylers: [{ color: D.background }] },
   { featureType: "administrative", elementType: "geometry.stroke", stylers: [{ color: D.inkLine }] },
   { featureType: "administrative.locality", elementType: "labels.text.fill", stylers: [{ color: D.onInkMuted }] },
-  { featureType: "landscape.natural", elementType: "geometry", stylers: [{ color: "#1E1813" }] },
+  { featureType: "landscape.natural", elementType: "geometry", stylers: [{ color: "#141513" }] },
   { featureType: "poi", stylers: [{ visibility: "off" }] },
   { featureType: "road", elementType: "geometry", stylers: [{ color: D.field }] },
   { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: D.background }] },
@@ -141,7 +141,7 @@ export function RouteMap({
         />
         <Polyline
           coordinates={route.path}
-          strokeColor={C.lime}
+          strokeColor={C.mark}
           strokeWidth={5}
           lineJoin="round"
           lineCap="round"
@@ -324,7 +324,7 @@ const useStyles = themedStyles((C, t) => ({
     height: 20,
     borderRadius: 10,
     borderWidth: 5,
-    borderColor: C.lime,
+    borderColor: C.mark,
     backgroundColor: C.surface,
   },
   destinationMarker: {

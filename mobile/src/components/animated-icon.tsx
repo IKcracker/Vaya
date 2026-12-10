@@ -63,7 +63,7 @@ export function AnimatedIcon() {
 const styles = StyleSheet.create({
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#17120F',
+    backgroundColor: '#111211',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 92,
     borderRadius: 38,
-    backgroundColor: '#B8410C',
+    backgroundColor: '#4D6B00',
     transform: [{ rotate: '18deg' }],
     overflow: 'hidden',
   },
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 52,
     borderRadius: 28,
-    backgroundColor: '#FF6B2C',
+    backgroundColor: '#D4FF3A',
   },
   logoCutout: {
     position: 'absolute',
@@ -96,6 +96,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#16201B',
   },
   brand: { color: '#FFFFFF', fontSize: 44, fontWeight: '900', letterSpacing: -1.7, marginTop: 20 },
-  tagline: { color: '#B9ADA5', fontSize: 12, fontWeight: '700', marginTop: 6 },
+  tagline: { color: '#A9ABA4', fontSize: 12, fontWeight: '700', marginTop: 6 },
   iconContainer: { width: 96, height: 110, alignItems: 'center', justifyContent: 'center' },
 });

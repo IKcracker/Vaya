@@ -43,7 +43,7 @@ const SHARE_SEATS = 3;
 /** The web tab bar floats over the bottom of the screen; native tab bars are already in the safe area. */
 const WEB_TAB_BAR = Platform.OS === "web" ? 90 : 0;
 const SNAP = { damping: 22, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.System };
-const HERO_TRACK = "rgba(26, 14, 8, 0.2)";
+const HERO_TRACK = "rgba(11, 11, 12, 0.2)";
 
 type Destination = "/notifications" | "/profile" | "/auth" | "/trips" | "/messages" | "/explore" | TrustDestination;
 type ContentState = "loading" | "error" | "empty" | "ready";
@@ -824,7 +824,7 @@ function RideTicket({
               width={92}
               height={38}
               stroke={2.5}
-              color={p.accent}
+              color={p.mark}
               glow={p.accentSoft}
               glowWidth={8}
               ends={false}
@@ -859,7 +859,7 @@ function RideTicket({
           <View style={styles.flex} />
           <View style={styles.seatIcons}>
             {Array.from({ length: capacity }, (_, seat) => (
-              <AppIcon key={seat} name="seat" size={12} color={seat < free ? p.accent : p.lineStrong} />
+              <AppIcon key={seat} name="seat" size={12} color={seat < free ? p.mark : p.lineStrong} />
             ))}
           </View>
           <Text style={styles.ticketSeats}>{free} left</Text>
@@ -927,8 +927,8 @@ function TiltCard({ tilt, children }: { tilt: Tilt; children: ReactNode }) {
 }
 
 /**
- * Colour that moves with the tilt: leaning right warms the card towards gold, leaning left
- * deepens it towards rose, while a soft sun and a sheen of light slide across it.
+ * Colour that moves with the tilt: leaning right brightens the card towards yellow, leaning left
+ * cools it towards mint, while a soft sun and a sheen of light slide across it.
  */
 function HeroLights({ tilt }: { tilt: Tilt }) {
   const styles = useHomeStyles();
@@ -1029,7 +1029,7 @@ function SuggestedRouteRow({
             width={56}
             height={56}
             stroke={2.5}
-            color={p.accent}
+            color={p.mark}
             glow={p.accentSoft}
             glowWidth={7}
             ends={false}

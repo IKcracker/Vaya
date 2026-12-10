@@ -147,9 +147,10 @@ const CAR = 34;
 
 /**
  * Hero illustration: a car drives from the origin ring to the destination,
- * leaving a lime trail over a dashed road, then loops.
+ * leaving a lime trail over a dashed road, then loops. `onAccent` draws it in ink, for the
+ * bright lime cards.
  */
-export function RouteRibbon({ style }: { style?: StyleProp<ViewStyle> }) {
+export function RouteRibbon({ style, onAccent = false }: { style?: StyleProp<ViewStyle>; onAccent?: boolean }) {
   const reduced = useReducedMotion();
   const width = useSharedValue(0);
   const progress = useSharedValue(reduced ? 0.62 : 0);
@@ -188,17 +189,17 @@ export function RouteRibbon({ style }: { style?: StyleProp<ViewStyle> }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <View style={styles.ribbonOrigin} />
+      <View style={[styles.ribbonOrigin, onAccent && styles.ribbonOriginOnAccent]} />
       <View style={styles.ribbonTrack} onLayout={(event) => width.set(event.nativeEvent.layout.width)}>
-        <View style={styles.ribbonRoad} />
-        <Animated.View style={[styles.ribbonTrail, trail]} />
-        <Animated.View style={[styles.ribbonCar, car]}>
-          <AppIcon name="car" size={17} color={C.onLime} />
+        <View style={[styles.ribbonRoad, onAccent && styles.ribbonRoadOnAccent]} />
+        <Animated.View style={[styles.ribbonTrail, onAccent && styles.ribbonTrailOnAccent, trail]} />
+        <Animated.View style={[styles.ribbonCar, onAccent && styles.ribbonCarOnAccent, car]}>
+          <AppIcon name="car" size={17} color={onAccent ? C.lime : C.onLime} />
         </Animated.View>
       </View>
-      <PulseRing size={18} radius={6} delay={400}>
-        <View style={styles.ribbonDestination}>
-          <View style={styles.ribbonDestinationCore} />
+      <PulseRing size={18} radius={6} delay={400} color={onAccent ? "rgba(11, 11, 12, 0.4)" : C.lime}>
+        <View style={[styles.ribbonDestination, onAccent && styles.ribbonDestinationOnAccent]}>
+          <View style={[styles.ribbonDestinationCore, onAccent && styles.ribbonDestinationCoreOnAccent]} />
         </View>
       </PulseRing>
     </View>
@@ -260,7 +261,7 @@ const styles = StyleSheet.create({
     left: 0,
     width: 110,
     backgroundImage:
-      "linear-gradient(90deg, rgba(255, 107, 44, 0) 0%, rgba(255, 107, 44, 0.10) 50%, rgba(255, 107, 44, 0) 100%)",
+      "linear-gradient(90deg, rgba(212, 255, 58, 0) 0%, rgba(212, 255, 58, 0.10) 50%, rgba(212, 255, 58, 0) 100%)",
   },
 
   ribbon: { flexDirection: "row", alignItems: "center", gap: 10, height: CAR },
@@ -285,7 +286,7 @@ const styles = StyleSheet.create({
     backgroundColor: C.lime,
     alignItems: "center",
     justifyContent: "center",
-    boxShadow: "0px 0px 18px rgba(255, 107, 44, 0.55)",
+    boxShadow: "0px 0px 18px rgba(212, 255, 58, 0.55)",
   },
   ribbonDestination: {
     width: 18,
@@ -296,4 +297,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   ribbonDestinationCore: { width: 7, height: 7, borderRadius: 2, backgroundColor: C.ink },
+
+  // Ink on the lime gradient.
+  ribbonOriginOnAccent: { borderColor: C.onLime, backgroundColor: "transparent" },
+  ribbonRoadOnAccent: { borderColor: "rgba(11, 11, 12, 0.4)" },
+  ribbonTrailOnAccent: { backgroundColor: C.onLime },
+  ribbonCarOnAccent: { backgroundColor: C.onLime, boxShadow: "0px 6px 14px rgba(11, 11, 12, 0.3)" },
+  ribbonDestinationOnAccent: { backgroundColor: C.onLime },
+  ribbonDestinationCoreOnAccent: { backgroundColor: C.lime },
 });

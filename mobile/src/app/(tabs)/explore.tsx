@@ -19,7 +19,7 @@ import { fetchMobileDriver, MobileDriver, MobileDriverTrip } from "@/lib/auth";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 const GREEN = Design.color.primary;
-const GREEN_DARK = "#B8410C";
+const GREEN_DARK = "#4D6B00";
 const BG = Design.color.background;
 const TEXT = Design.color.text;
 const MUTED = Design.color.muted;

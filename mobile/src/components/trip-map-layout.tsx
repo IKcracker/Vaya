@@ -364,7 +364,7 @@ const useStyles = themedStyles((C, t) => ({
     boxShadow: t.shadow.float,
   },
   driverRole: { backgroundColor: C.ink, borderColor: C.ink },
-  roleDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.lime },
+  roleDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.mark },
   roleText: { fontSize: 13, fontWeight: "700", color: C.text },
   driverRoleText: { color: C.lime },
 

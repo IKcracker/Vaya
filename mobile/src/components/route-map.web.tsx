@@ -44,10 +44,10 @@ export function RouteMap({ route, from, to, height = 420, edgeToEdge = false, li
       {/* Oversized so the letterboxed edges of a wide or tall map are filled too. */}
       <rect x={-width} y={-svgHeight} width={width * 3} height={svgHeight * 3} fill={C.field} />
       <rect x={-width} y={-svgHeight} width={width * 3} height={svgHeight * 3} fill="url(#vaya-route-grid)" />
-      <path d={path} fill="none" stroke={C.lime} strokeOpacity={0.22} strokeWidth={18} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={path} fill="none" stroke={C.mark} strokeOpacity={0.22} strokeWidth={18} strokeLinecap="round" strokeLinejoin="round" />
       <path d={path} fill="none" stroke={C.surface} strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
-      <path d={path} fill="none" stroke={C.lime} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={x(route.origin.longitude)} cy={y(route.origin.latitude)} r={9} fill={C.surface} stroke={C.lime} strokeWidth={5} />
+      <path d={path} fill="none" stroke={C.mark} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={x(route.origin.longitude)} cy={y(route.origin.latitude)} r={9} fill={C.surface} stroke={C.mark} strokeWidth={5} />
       <rect x={x(route.destination.longitude) - 11} y={y(route.destination.latitude) - 11} width={22} height={22} rx={7} fill={C.text} stroke={C.surface} strokeWidth={2} />
       <rect x={x(route.destination.longitude) - 4} y={y(route.destination.latitude) - 4} width={8} height={8} rx={2} fill={C.lime} />
       <text x={x(route.origin.longitude)} y={y(route.origin.latitude) - 19} fontSize={14} {...label}>{from}</text>

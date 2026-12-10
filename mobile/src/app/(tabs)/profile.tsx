@@ -331,7 +331,7 @@ const useStyles = themedStyles((C, t) => ({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundImage: `radial-gradient(circle at 100% 0%, rgba(255, 107, 44, ${t.dark ? 0.3 : 0.18}) 0%, rgba(255, 107, 44, 0) 62%)`,
+    backgroundImage: `radial-gradient(circle at 100% 0%, rgba(212, 255, 58, ${t.dark ? 0.3 : 0.18}) 0%, rgba(212, 255, 58, 0) 62%)`,
   },
   identity: { flexDirection: "row", alignItems: "center", gap: 14 },
   ring: {
@@ -340,7 +340,7 @@ const useStyles = themedStyles((C, t) => ({
     borderRadius: 38,
     padding: 3,
     borderWidth: 2,
-    borderColor: C.lime,
+    borderColor: C.mark,
     boxShadow: t.shadow.button,
   },
   avatar: {
@@ -448,7 +448,7 @@ const useStyles = themedStyles((C, t) => ({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundImage: `radial-gradient(circle at 100% 0%, rgba(255, 107, 44, ${t.dark ? 0.32 : 0.2}) 0%, rgba(255, 107, 44, 0) 60%)`,
+    backgroundImage: `radial-gradient(circle at 100% 0%, rgba(212, 255, 58, ${t.dark ? 0.32 : 0.2}) 0%, rgba(212, 255, 58, 0) 60%)`,
   },
   driverTop: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   driverIcon: {

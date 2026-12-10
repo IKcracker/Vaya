@@ -316,7 +316,7 @@ const useStyles = themedStyles((C, t) => ({
   previewRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 5 },
   preview: { flex: 1, color: C.muted, fontSize: 14 },
   previewUnread: { color: C.text, fontWeight: "600" },
-  unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.lime },
+  unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.mark },
   skeletonAvatar: { width: 52, height: 52, borderRadius: 26 },
   skeletonName: { width: "45%", height: 14, borderRadius: 7 },
   skeletonRoute: { width: "30%", height: 10, borderRadius: 5, marginTop: 8 },

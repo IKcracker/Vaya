@@ -310,13 +310,13 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   infoTitle: {
-    color: "#B8410C",
+    color: "#4D6B00",
     fontSize: 18,
     fontWeight: "600",
     flexShrink: 1,
   },
   infoText: {
-    color: "#B8410C",
+    color: "#4D6B00",
     fontSize: 14,
     lineHeight: 21,
     marginTop: 3,

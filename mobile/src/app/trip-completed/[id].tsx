@@ -3,7 +3,7 @@ import { AppIcon } from "@/components/app-icon";
 import { DriverAvatar } from "@/components/journey-card";
 import { Button, ScreenHeader } from "@/components/ui/kit";
 import { PressableScale, enter } from "@/components/ui/motion";
-import { Design, SUNSET } from "@/constants/design";
+import { Design, VOLT } from "@/constants/design";
 import { themedStyles, useColors, useDesign } from "@/hooks/use-design";
 import { haptic } from "@/lib/haptics";
 import { API_URL } from "@/lib/api";
@@ -28,8 +28,8 @@ import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 const STARS = [1, 2, 3, 4, 5];
 const RATING_WORDS = ["", "Poor", "Fair", "Good", "Great", "Excellent"];
-// Tint on the sunset hero, which is bright orange in both appearances (onLime text on it).
-const HERO_SOFT = "rgba(26, 14, 8, 0.12)";
+// Tint on the lime hero, which is bright lime in both appearances (onLime text on it).
+const HERO_SOFT = "rgba(11, 11, 12, 0.12)";
 
 function formatDeparture(value: string) {
   return new Intl.DateTimeFormat("en-ZA", {
@@ -270,7 +270,7 @@ export default function TripCompletedScreen() {
   );
 }
 
-/** One rating star: springs down under the finger and fills with sunset orange. */
+/** One rating star: springs down under the finger and fills with lime. */
 function Star({ value, active, disabled, onPress }: { value: number; active: boolean; disabled: boolean; onPress: () => void }) {
   const styles = useStyles();
   const { dark, color: C } = useDesign();
@@ -285,7 +285,7 @@ function Star({ value, active, disabled, onPress }: { value: number; active: boo
       hitSlop={4}
       style={[styles.star, active && styles.starActive]}
     >
-      <AppIcon name="star" size={26} color={active ? C.lime : dark ? "rgba(255, 255, 255, 0.22)" : C.border} />
+      <AppIcon name="star" size={26} color={active ? C.mark : dark ? "rgba(255, 255, 255, 0.22)" : C.border} />
     </PressableScale>
   );
 }
@@ -303,8 +303,8 @@ const useStyles = themedStyles((C, t) => ({
     borderRadius: 28,
     overflow: "hidden",
     backgroundColor: C.lime,
-    backgroundImage: SUNSET,
-    boxShadow: `0px 18px 40px rgba(255, 107, 44, ${t.dark ? 0.28 : 0.32})`,
+    backgroundImage: VOLT,
+    boxShadow: `0px 18px 40px rgba(212, 255, 58, ${t.dark ? 0.28 : 0.32})`,
   },
   heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   heroBadge: { width: 52, height: 52, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: HERO_SOFT },
@@ -334,7 +334,7 @@ const useStyles = themedStyles((C, t) => ({
     marginTop: 18,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: "rgba(26, 14, 8, 0.16)",
+    borderTopColor: "rgba(11, 11, 12, 0.16)",
   },
   heroDriver: { color: C.onLime, fontSize: 14, fontWeight: "700" },
   heroVehicle: { color: C.onLime, fontSize: 12, marginTop: 1, opacity: 0.8 },
@@ -412,7 +412,7 @@ const useStyles = themedStyles((C, t) => ({
     textAlignVertical: "top",
     flexShrink: 1,
   },
-  inputFocused: { borderColor: C.lime },
+  inputFocused: { borderColor: C.mark },
   inputDisabled: { opacity: 0.75 },
   primary: { marginTop: 18 },
   success: {

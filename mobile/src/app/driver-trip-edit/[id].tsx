@@ -770,7 +770,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   schedulePressed: {
-    borderColor: "#FF6B2C",
+    borderColor: "#D4FF3A",
     backgroundColor: "#F7F8F3",
   },
   scheduleIcon: { color: BLUE, fontSize: 17, fontWeight: "600", flexShrink: 1 },
@@ -873,7 +873,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   summaryLabel: {
-    color: "#FF6B2C",
+    color: "#D4FF3A",
     fontSize: 12,
     fontWeight: "600",
     letterSpacing: 0.9,

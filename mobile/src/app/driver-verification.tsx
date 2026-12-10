@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   summaryBadgeText: {
-    color: "#B8410C",
+    color: "#4D6B00",
     fontSize: 12,
     fontWeight: "600",
     flexShrink: 1,
@@ -703,7 +703,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   uploadText: {
-    color: "#B8410C",
+    color: "#4D6B00",
     fontSize: 14,
     fontWeight: "600",
     flexShrink: 1,

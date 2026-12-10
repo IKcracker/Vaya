@@ -3,6 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
+    "@expo-google-fonts/anton": "^0.4.2",
     "@expo/ui": "~58.1.1",
     "css-in-js-utils": "^3.1.0",
     "expo": "~58.1.2",

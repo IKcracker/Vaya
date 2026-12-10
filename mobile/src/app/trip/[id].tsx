@@ -559,7 +559,7 @@ const useStyles = themedStyles((C, t) => ({
     borderRadius: 30,
     padding: 2,
     borderWidth: 2,
-    borderColor: C.lime,
+    borderColor: C.mark,
   },
   avatar: {
     flex: 1,
@@ -609,7 +609,7 @@ const useStyles = themedStyles((C, t) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  seatFree: { backgroundColor: C.lime },
+  seatFree: { backgroundColor: C.mark },
   seatTaken: { backgroundColor: C.field },
   seatsText: { color: C.muted, fontSize: 12.5, marginTop: 10 },
   seatsCount: { color: C.text, fontWeight: "800" },

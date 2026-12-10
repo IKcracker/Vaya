@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   },
   tabActive: { backgroundColor: SURFACE, borderWidth: 1, borderColor: LINE },
   tabText: { color: MUTED, fontSize: 14, fontWeight: "600", flexShrink: 1 },
-  tabTextActive: { color: "#B8410C" },
+  tabTextActive: { color: "#4D6B00" },
   list: {
     marginTop: 12,
     backgroundColor: SURFACE,
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
   route: { color: TEXT, fontSize: 15, fontWeight: "600", flexShrink: 1 },
   meta: { color: MUTED, fontSize: 12, marginTop: 3, flexShrink: 1 },
   vehicle: {
-    color: "#B8410C",
+    color: "#4D6B00",
     fontSize: 14,
     fontWeight: "600",
     marginTop: 4,

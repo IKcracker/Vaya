@@ -193,7 +193,7 @@ const useStyles = themedStyles((C, t) => ({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundImage: `radial-gradient(circle at 0% 0%, rgba(255, 107, 44, ${t.dark ? 0.26 : 0.16}) 0%, rgba(255, 107, 44, 0) 60%)`,
+    backgroundImage: `radial-gradient(circle at 0% 0%, rgba(212, 255, 58, ${t.dark ? 0.26 : 0.16}) 0%, rgba(212, 255, 58, 0) 60%)`,
   },
   noticeIcon: {
     width: 40,

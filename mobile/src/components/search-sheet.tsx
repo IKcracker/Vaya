@@ -621,7 +621,7 @@ function PlaceRow({ place, query, home, first, onPress }: { place: string; query
 
 type Day = { key: string; top: string; bottom: string; label: string; marker: boolean };
 
-/** Horizontal day picker; an orange highlight springs to the chosen day. */
+/** Horizontal day picker; a lime highlight springs to the chosen day. */
 function DateStrip({ value, onChange, onMore }: { value: string; onChange: (value: string) => void; onMore: () => void }) {
   const { p, styles } = useSheetTheme();
   const days = useMemo(() => buildDays(21), []);
@@ -781,7 +781,7 @@ function makeStyles(p: Palette) {
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: p.accent,
-    backgroundImage: "linear-gradient(135deg, #FF8A3D 0%, #FF6B2C 50%, #F0521C 100%)",
+    backgroundImage: "linear-gradient(135deg, #E4FF6B 0%, #D4FF3A 50%, #BDF01C 100%)",
     boxShadow: p.glow,
   },
   backdrop: { backgroundColor: "#000000" },

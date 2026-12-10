@@ -64,8 +64,9 @@ function TabButton({
 }: TabButtonProps) {
   const { mode } = useTravelMode();
   const dark = useColorScheme() === "dark" || mode === "driver";
-  // White bar in light mode, ink bar in dark mode and for drivers; the selected tab is a sunset-orange pill with ink content.
-  const iconColor = isFocused ? C.ink : dark ? C.onInkMuted : C.muted;
+  // Docked bar: white in light mode, ink in dark mode and for drivers. On ink the selected tab
+  // turns lime; on white its icon sits on a soft lime pill (lime text is unreadable on white).
+  const iconColor = isFocused ? (dark ? C.lime : C.ink) : dark ? C.onInkMuted : C.muted;
   return (
     <Pressable
       {...props}
@@ -74,16 +75,17 @@ function TabButton({
       accessibilityState={{ selected: isFocused }}
       style={({ pressed }) => [
         styles.tab,
-        isFocused && styles.active,
         pressed && styles.pressed,
       ]}
     >
-      <AppIcon name={icon} size={20} color={iconColor} />
+      <View style={[styles.iconWrap, isFocused && !dark && styles.iconWrapActive]}>
+        <AppIcon name={icon} size={21} color={iconColor} />
+      </View>
       <Text
         style={[
           styles.label,
           dark && styles.labelDark,
-          isFocused && styles.activeLabel,
+          isFocused && (dark ? styles.activeLabelDark : styles.activeLabel),
         ]}
         numberOfLines={1}
       >
@@ -98,35 +100,37 @@ const styles = StyleSheet.create({
   content: { flex: 1 },
   list: {
     position: "absolute",
-    bottom: 14,
-    alignSelf: "center",
-    width: "92%",
-    maxWidth: 560,
-    minHeight: 70,
-    padding: 7,
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: Design.radius.pill,
-    boxShadow: Design.shadow.float,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    minHeight: 72,
+    paddingTop: 8,
+    paddingBottom: 10,
+    paddingHorizontal: 8,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    boxShadow: "0px -8px 30px rgba(12, 13, 11, 0.06)",
     backgroundColor: C.surface,
     flexDirection: "row",
     justifyContent: "center",
-    gap: 4,
   },
-  listDark: { backgroundColor: C.ink, borderColor: C.inkLine, boxShadow: "0px 14px 40px rgba(0, 0, 0, 0.35)" },
+  listDark: { backgroundColor: C.ink, borderTopColor: C.inkLine, boxShadow: "0px -10px 30px rgba(0, 0, 0, 0.4)" },
   tab: {
     flex: 1,
     maxWidth: 140,
-    minHeight: 56,
-    borderRadius: Design.radius.pill,
+    minHeight: 54,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 6,
-    gap: 4,
+    gap: 3,
   },
-  active: { backgroundColor: C.lime },
+  iconWrap: { width: 56, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  iconWrapActive: { backgroundColor: C.limeSoft },
   label: { fontSize: 12, fontWeight: "600", color: C.muted },
   labelDark: { color: C.onInkMuted },
   activeLabel: { color: C.ink, fontWeight: "700" },
+  activeLabelDark: { color: C.lime, fontWeight: "700" },
   pressed: { opacity: 0.7 },
 });

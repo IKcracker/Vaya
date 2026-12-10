@@ -479,7 +479,7 @@ const useStyles = themedStyles((C, t) => ({
     overflow: "hidden",
     backgroundColor: C.limeSoft,
     borderWidth: 2,
-    borderColor: C.lime,
+    borderColor: C.mark,
     alignItems: "center",
     justifyContent: "center",
   },

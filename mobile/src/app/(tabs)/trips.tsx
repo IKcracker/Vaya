@@ -2,12 +2,13 @@ import { useTravelMode } from "@/providers/travel-mode-provider";
 import { LightOnly } from "@/providers/appearance-provider";
 import DriverRides from "../driver-rides";
 import { ScreenState } from "@/components/screen-state";
-import { AppIcon } from "@/components/app-icon";
+import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { DriverAvatar, PassengerJourneyCard } from "@/components/journey-card";
 import { Badge, Button, RouteDot, RouteLine, type BadgeTone } from "@/components/ui/kit";
 import { PressableScale, Skeleton, enter } from "@/components/ui/motion";
+import { TickRing } from "@/components/ui/tick-ring";
 import { Design } from "@/constants/design";
-import { themedStyles, useColors } from "@/hooks/use-design";
+import { themedStyles, useColors, useDesign } from "@/hooks/use-design";
 import { haptic } from "@/lib/haptics";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -30,7 +31,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { fetchPassengerTrips, PassengerTrip } from "@/lib/auth";
 import { API_URL } from "@/lib/api";
+import { formatRand } from "@/lib/routes";
 import { describeBooking, isUpcomingBooking, type BookingTone } from "@/lib/trip-state";
+import { formatTime, relativeDay, timeLeft } from "@/lib/trip-format";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 const LOAD_ERROR = "Unable to load your trips";
@@ -165,7 +168,15 @@ function PassengerTripsScreen() {
           <Text style={styles.title} accessibilityRole="header">My trips</Text>
           <Text style={styles.subtitle}>Your bookings, payments and journeys.</Text>
         </Animated.View>
-        <Animated.View entering={enter(1)}>
+        {!loading && !error && trips.length ? (
+          <TripSummary
+            trips={trips}
+            soonest={soonest}
+            taken={history.filter((trip) => describeBooking(trip).target === "completed").length}
+            now={now}
+          />
+        ) : null}
+        <Animated.View entering={enter(3)}>
           <Segments value={tab} onChange={setTab} />
         </Animated.View>
 
@@ -246,7 +257,71 @@ function PassengerTripsScreen() {
   );
 }
 
-/** Upcoming / Past switch: a sunset pill springs between the segments. */
+/** The ring starts filling a week before the next departure. */
+const COUNTDOWN_WINDOW = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Summary above the list: a ring that fills as the next departure gets closer (or counts the
+ * trips taken when nothing is booked), and three totals underneath.
+ */
+function TripSummary({ trips, soonest, taken, now }: { trips: PassengerTrip[]; soonest: PassengerTrip | null; taken: number; now: number }) {
+  const styles = useStyles();
+  const C = useColors();
+  const { dark } = useDesign();
+  const left = soonest ? timeLeft(soonest, now) : null;
+  const stops = soonest ? routeStops(soonest.route) : null;
+  const fill = soonest ? 1 - Math.min(1, Math.max(0, (new Date(soonest.departureAt).getTime() - now) / COUNTDOWN_WINDOW)) : 1;
+  const seats = trips.reduce((sum, trip) => sum + trip.seats, 0);
+  const paid = trips.filter((trip) => trip.paymentStatus === "Paid").reduce((sum, trip) => sum + trip.amountCents, 0);
+  const totals: { icon: AppIconName; label: string; value: string; note: string }[] = [
+    { icon: "ticket", label: "Bookings", value: String(trips.length), note: "all time" },
+    { icon: "seat", label: "Seats", value: String(seats), note: "reserved" },
+    { icon: "wallet", label: "Paid", value: formatRand(paid / 100), note: "through Vaya" },
+  ];
+  return (
+    <>
+      <Animated.View entering={enter(1)} style={styles.summary}>
+        <TickRing
+          size={188}
+          value={fill}
+          ticks={60}
+          tick={{ width: 5, height: 16 }}
+          color={C.mark}
+          track={dark ? "rgba(255, 255, 255, 0.1)" : C.field}
+        >
+          <Text style={styles.ringLabel}>{soonest ? "Next trip in" : "Trips taken"}</Text>
+          <Text style={styles.ringValue} numberOfLines={1}>
+            {soonest ? (left ? left.value : "Now") : String(taken)}
+          </Text>
+          <Text style={styles.ringNote} numberOfLines={1}>
+            {soonest ? (stops ? "to " + stops.to : "departing soon") : taken === 1 ? "journey" : "journeys"}
+          </Text>
+        </TickRing>
+        <View style={styles.ringPill}>
+          <Text style={styles.ringPillText} numberOfLines={1}>
+            {soonest ? relativeDay(soonest.departureAt, now) + " · " + formatTime(soonest.departureAt) : "Ready for the next one?"}
+          </Text>
+        </View>
+      </Animated.View>
+      <Animated.View entering={enter(2)} style={styles.totals}>
+        {totals.map((item) => (
+          <View key={item.label} style={styles.total} accessible accessibilityLabel={item.label + ": " + item.value + ", " + item.note}>
+            <AppIcon name={item.icon} size={20} color={C.primary} />
+            <Text style={styles.totalLabel}>{item.label}</Text>
+            <Text style={styles.totalValue} numberOfLines={1} adjustsFontSizeToFit>
+              {item.value}
+            </Text>
+            <Text style={styles.totalNote} numberOfLines={1}>
+              {item.note}
+            </Text>
+          </View>
+        ))}
+      </Animated.View>
+    </>
+  );
+}
+
+/** Upcoming / Past switch: a lime pill springs between the segments. */
 function Segments({ value, onChange }: { value: Tab; onChange: (key: Tab) => void }) {
   const styles = useStyles();
   const index = SEGMENTS.findIndex((segment) => segment.key === value);
@@ -435,6 +510,46 @@ const useStyles = themedStyles((C, t) => ({
     justifyContent: "center",
   },
   segmentText: { color: C.muted, fontSize: 14, fontWeight: "700" },
+  // Summary: countdown ring and totals.
+  summary: {
+    marginTop: 20,
+    alignItems: "center",
+    paddingTop: 22,
+    paddingBottom: 20,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    boxShadow: t.shadow.card,
+  },
+  ringLabel: { color: C.muted, fontSize: 13, fontWeight: "600" },
+  ringValue: { color: C.text, fontSize: 34, fontWeight: "800", letterSpacing: -1.2, marginTop: 2, fontVariant: ["tabular-nums"] },
+  ringNote: { color: C.muted, fontSize: 13, marginTop: 2, maxWidth: 130 },
+  ringPill: {
+    marginTop: -14,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Design.radius.pill,
+    backgroundColor: t.dark ? C.inkRaised : C.ink,
+    borderWidth: 1,
+    borderColor: t.dark ? C.inkLine : C.ink,
+  },
+  ringPillText: { color: C.onInk, fontSize: 12, fontWeight: "700" },
+  totals: { flexDirection: "row", gap: 10, marginTop: 12 },
+  total: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
+    borderRadius: 20,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  totalLabel: { color: C.muted, fontSize: 12, marginTop: 4 },
+  totalValue: { color: C.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.5, fontVariant: ["tabular-nums"] },
+  totalNote: { color: C.placeholder, fontSize: 11 },
   content: { marginTop: 20 },
   list: { gap: 14 },
 

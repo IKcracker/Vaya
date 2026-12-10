@@ -279,7 +279,7 @@ const useStyles = themedStyles((C, t) => ({
     paddingHorizontal: 14,
     paddingVertical: 14,
   },
-  rowFresh: { backgroundColor: t.dark ? "rgba(255, 107, 44, 0.07)" : "rgba(255, 107, 44, 0.05)" },
+  rowFresh: { backgroundColor: t.dark ? "rgba(212, 255, 58, 0.07)" : "rgba(212, 255, 58, 0.05)" },
   divider: { height: 1, marginLeft: 66, backgroundColor: C.divider },
   icon: {
     width: 40,
@@ -296,7 +296,7 @@ const useStyles = themedStyles((C, t) => ({
   meta: { alignItems: "flex-end", alignSelf: "flex-start", gap: 8, paddingTop: 2 },
   time: { color: C.placeholder, fontSize: 12, fontWeight: "600" },
   timeFresh: { color: C.primary, fontWeight: "700" },
-  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.lime },
+  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.mark },
   skeletonIcon: { width: 40, height: 40, borderRadius: 14 },
   skeletonTitle: { width: "50%", height: 14, borderRadius: 7 },
   skeletonText: { width: "80%", height: 10, borderRadius: 5, marginTop: 8 },

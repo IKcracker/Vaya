@@ -704,7 +704,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   verifyText: {
-    color: "#B8410C",
+    color: "#4D6B00",
     fontSize: 14,
     fontWeight: "600",
     flexShrink: 1,

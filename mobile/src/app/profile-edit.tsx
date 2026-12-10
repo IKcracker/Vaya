@@ -347,7 +347,7 @@ const useStyles = themedStyles((C, t) => ({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundImage: `radial-gradient(circle at 50% 0%, rgba(255, 107, 44, ${t.dark ? 0.28 : 0.16}) 0%, rgba(255, 107, 44, 0) 62%)`,
+    backgroundImage: `radial-gradient(circle at 50% 0%, rgba(212, 255, 58, ${t.dark ? 0.28 : 0.16}) 0%, rgba(212, 255, 58, 0) 62%)`,
   },
   photoPress: { width: PHOTO, height: PHOTO },
   ring: {
@@ -356,7 +356,7 @@ const useStyles = themedStyles((C, t) => ({
     borderRadius: PHOTO / 2,
     padding: 4,
     borderWidth: 2,
-    borderColor: C.lime,
+    borderColor: C.mark,
     boxShadow: t.shadow.button,
   },
   photo: {
@@ -478,7 +478,7 @@ const useStyles = themedStyles((C, t) => ({
     borderColor: "transparent",
     backgroundColor: C.field,
   },
-  inputWrapFocused: { borderColor: C.lime },
+  inputWrapFocused: { borderColor: C.mark },
   input: {
     flex: 1,
     minHeight: 50,

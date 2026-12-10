@@ -6,7 +6,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 
 const C = Design.color;
 // iOS 26+ draws its own glass tab bar and ignores backgroundColor, so the bar
-// can only be ink (with sunset-orange accents) on older iOS and on Android. It is
+// can only be ink (with lime accents) on older iOS and on Android. It is
 // ink for drivers and in dark mode, and white for passengers in light mode.
 const systemGlass =
   Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 26;
@@ -22,13 +22,13 @@ export default function AppTabs() {
     );
   const driving = mode === "driver";
   const dark = !systemGlass && (driving || scheme === "dark");
-  // Android draws the selected icon on the lime indicator pill, so it stays ink.
-  const selectedIcon = Platform.OS === "android" ? C.ink : dark ? C.lime : C.ink;
+  // On the ink bar the selected tab is simply lime; on the white bar (Android) it sits on a soft lime pill.
+  const selectedIcon = dark ? C.lime : C.ink;
   return (
     <NativeTabs
       backgroundColor={dark ? C.ink : C.surface}
-      indicatorColor={C.lime}
-      rippleColor="rgba(255, 107, 44, 0.28)"
+      indicatorColor={dark ? "transparent" : C.limeSoft}
+      rippleColor="rgba(212, 255, 58, 0.28)"
       tintColor={dark ? C.lime : C.ink}
       iconColor={{ default: dark ? C.onInkMuted : C.muted, selected: selectedIcon }}
       labelStyle={{
