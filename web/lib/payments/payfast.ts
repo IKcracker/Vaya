@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import { getSiteUrl } from "@/lib/site-url";
+import { getSiteUrl, isLoopbackUrl } from "@/lib/site-url";
 
 /**
  * PayFast redirect ("custom") integration.
@@ -51,10 +51,20 @@ export function payFastHost(config: Pick<PayFastConfig, "sandbox">) {
  * The public origin PayFast redirects shoppers to and posts ITNs to. It must
  * be reachable from the internet, so local development needs a tunnel or the
  * deployed backend; PAYFAST_PUBLIC_URL overrides the site URL for that.
+ *
+ * If the site URL is still localhost, the address the incoming request reached
+ * is used instead: the phone could reach it, so it is not localhost-only.
  */
-export function payFastPublicOrigin() {
+export function payFastPublicOrigin(request?: Request) {
   const override = process.env.PAYFAST_PUBLIC_URL?.trim();
-  return (override ? new URL(override) : getSiteUrl()).origin;
+  if (override) return new URL(override).origin;
+
+  const site = getSiteUrl();
+  if (request && isLoopbackUrl(site)) {
+    const reached = new URL(request.url);
+    if (!isLoopbackUrl(reached)) return reached.origin;
+  }
+  return site.origin;
 }
 
 export const CHECKOUT_LINK_TTL_MS = 30 * 60 * 1000;

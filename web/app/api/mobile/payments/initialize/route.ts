@@ -95,7 +95,7 @@ export async function POST(request: Request) {
   }
 
   const expiresAt = Date.now() + CHECKOUT_LINK_TTL_MS;
-  const checkoutUrl = new URL("/payment/checkout", payFastPublicOrigin());
+  const checkoutUrl = new URL("/payment/checkout", payFastPublicOrigin(request));
   checkoutUrl.searchParams.set("reference", reference);
   checkoutUrl.searchParams.set("expires", String(expiresAt));
   checkoutUrl.searchParams.set("token", signCheckoutLink(config, reference, expiresAt));

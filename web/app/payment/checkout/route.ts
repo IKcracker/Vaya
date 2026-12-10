@@ -81,7 +81,7 @@ export async function GET(request: Request) {
     itemDescription: `Booking ${payment.bookingPublicId}, ${payment.seats} ${payment.seats === 1 ? "seat" : "seats"}, departs ${departure}`,
     bookingId: payment.bookingPublicId,
     tripId: payment.tripPublicId,
-    ...payFastUrls(payFastPublicOrigin(), payment.publicId),
+    ...payFastUrls(payFastPublicOrigin(request), payment.publicId),
   });
 
   return new Response(renderCheckoutPage(form), { status: 200, headers });
