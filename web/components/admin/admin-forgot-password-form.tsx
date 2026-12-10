@@ -1,9 +1,14 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Mail, Send } from "lucide-react";
+import { CheckCircle2, Mail, Send, XCircle } from "lucide-react";
 
+import {
+  AdminAuthShell,
+  AuthBackLink,
+  AuthCardHeading,
+  Notice,
+} from "@/components/admin/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,68 +51,50 @@ export function AdminForgotPasswordForm() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] px-4 py-8 sm:px-6">
-      <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-[720px] items-center justify-center">
-        <div className="w-full rounded-2xl border border-[#E4E7EC] bg-white p-6 shadow-[0_24px_70px_rgba(16,24,40,.08)] sm:p-10">
-          <Link
-            href="/admin/login"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#667085] transition hover:text-[#1877F2]">
-            <ArrowLeft className="size-4" />
-            Back to sign in
-          </Link>
+    <AdminAuthShell>
+      <AuthBackLink href="/admin/login">Back to sign in</AuthBackLink>
 
-          <div className="mx-auto mt-8 max-w-[420px]">
-            <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#E7F3FF] text-[#1877F2]">
-              <Mail className="size-5" />
-            </div>
+      <AuthCardHeading
+        icon={Mail}
+        title="Set or reset your password"
+        description="Enter the admin email you created in Neon Auth. We’ll send a secure password setup link."
+      />
 
-            <h1 className="mt-6 text-2xl font-bold tracking-[-.035em] text-[#101828]">
-              Set or reset your password
-            </h1>
-            <p className="mt-2 text-sm leading-6 text-[#667085]">
-              Enter the admin email you created in Neon Auth. We’ll send a secure password setup link.
-            </p>
+      {message ? (
+        <Notice tone="success" icon={CheckCircle2} className="mt-5">
+          {message}
+        </Notice>
+      ) : null}
 
-            {message ? (
-              <div className="mt-5 rounded-lg border border-[#ABEFC6] bg-[#ECFDF3] px-4 py-3 text-xs leading-5 text-[#027A48]">
-                {message}
-              </div>
-            ) : null}
+      {error ? (
+        <Notice tone="danger" icon={XCircle} className="mt-5">
+          {error}
+        </Notice>
+      ) : null}
 
-            {error ? (
-              <div className="mt-5 rounded-lg border border-[#FECACA] bg-[#FFF8F7] px-4 py-3 text-xs leading-5 text-[#B42318]">
-                {error}
-              </div>
-            ) : null}
-
-            <form className="mt-7 space-y-5" onSubmit={submit}>
-              <div className="space-y-2">
-                <Label htmlFor="reset-email">Admin email</Label>
-                <Input
-                  id="reset-email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="admin@vaya.co.za"
-                  required
-                />
-              </div>
-
-              <Button
-                type="submit"
-                className="h-10 w-full bg-[#1877F2] text-white hover:bg-[#166FE5]"
-                disabled={submitting}>
-                <Send />
-                {submitting ? "Sending..." : "Send password setup link"}
-              </Button>
-            </form>
-
-            <p className="mt-6 text-center text-[11px] leading-5 text-[#98A2B3]">
-              For security, the same confirmation message is shown whether or not the email exists.
-            </p>
-          </div>
+      <form className="mt-7 space-y-5" onSubmit={submit}>
+        <div className="space-y-2">
+          <Label htmlFor="reset-email">Admin email</Label>
+          <Input
+            id="reset-email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="admin@vaya.co.za"
+            className="h-12 px-4"
+            required
+          />
         </div>
-      </div>
-    </div>
+
+        <Button type="submit" size="lg" className="h-12 w-full" disabled={submitting}>
+          <Send />
+          {submitting ? "Sending..." : "Send password setup link"}
+        </Button>
+      </form>
+
+      <p className="mt-6 text-center text-xs leading-5 text-muted">
+        For security, the same confirmation message is shown whether or not the email exists.
+      </p>
+    </AdminAuthShell>
   );
 }

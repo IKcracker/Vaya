@@ -21,7 +21,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   return (
     <tr
       data-slot="table-row"
-      className={cn("border-b border-[#EAECF0] transition-colors hover:bg-[#F9FAFB]", className)}
+      className={cn("border-b border-divider transition-colors hover:bg-[#F8F9F5]", className)}
       {...props}
     />
   );
@@ -31,18 +31,18 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   return (
     <th
       data-slot="table-head"
-      className={cn("h-10 px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-[.06em] text-[#667085]", className)}
+      className={cn("h-10 px-4 text-left align-middle text-[11px] font-extrabold uppercase tracking-[.1em] text-muted", className)}
       {...props}
     />
   );
 }
 
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-  return <td data-slot="table-cell" className={cn("px-4 py-3.5 align-middle text-[#475467]", className)} {...props} />;
+  return <td data-slot="table-cell" className={cn("px-4 py-3.5 align-middle text-muted", className)} {...props} />;
 }
 
 function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {
-  return <caption data-slot="table-caption" className={cn("mt-4 text-sm text-[#667085]", className)} {...props} />;
+  return <caption data-slot="table-caption" className={cn("mt-4 text-sm text-muted", className)} {...props} />;
 }
 
 export { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption };

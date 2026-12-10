@@ -5,7 +5,7 @@ function Label({ className, ...props }: React.ComponentProps<"label">) {
   return (
     <label
       data-slot="label"
-      className={cn("text-xs font-semibold text-[#344054]", className)}
+      className={cn("text-xs font-bold text-body", className)}
       {...props}
     />
   );

@@ -12,7 +12,7 @@ function Separator({
       aria-orientation={orientation}
       data-slot="separator"
       className={cn(
-        "shrink-0 bg-[#EAECF0]",
+        "shrink-0 bg-divider",
         orientation === "horizontal" ? "h-px w-full" : "h-full w-px",
         className
       )}

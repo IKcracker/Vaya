@@ -18,7 +18,7 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-[80] bg-[#101828]/35 backdrop-blur-[2px] transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
+        "fixed inset-0 z-[80] bg-ink/55 backdrop-blur-[3px] transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
         className
       )}
       {...props}
@@ -39,7 +39,7 @@ function DialogContent({
         <DialogPrimitive.Popup
           data-slot="dialog-content"
           className={cn(
-            "relative my-auto w-full max-w-lg rounded-xl border border-[#E4E7EC] bg-white shadow-[0_24px_70px_rgba(16,24,40,.18)] outline-none transition-[opacity,transform] duration-200 data-[ending-style]:scale-[.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[.98] data-[starting-style]:opacity-0",
+            "relative my-auto w-full max-w-lg rounded-[28px] border border-line bg-surface text-body shadow-[0_30px_80px_rgba(11,11,12,.28)] outline-none transition-[opacity,transform] duration-200 data-[ending-style]:scale-[.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[.98] data-[starting-style]:opacity-0",
             className
           )}
           {...props}>
@@ -47,7 +47,7 @@ function DialogContent({
           {showCloseButton ? (
             <DialogPrimitive.Close
               aria-label="Close"
-              className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-lg text-[#667085] transition hover:bg-[#F2F4F7] hover:text-[#101828] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#D1E9FF]">
+              className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full bg-field text-muted transition hover:bg-[#E3E4DE] hover:text-body focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-mark/40">
               <X className="size-4" />
             </DialogPrimitive.Close>
           ) : null}
@@ -58,19 +58,19 @@ function DialogContent({
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("border-b border-[#EAECF0] px-5 py-4 pr-14", className)} {...props} />;
+  return <div className={cn("border-b border-divider px-6 py-5 pr-14", className)} {...props} />;
 }
 
 function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex flex-col-reverse gap-2 border-t border-[#EAECF0] px-5 py-4 sm:flex-row sm:justify-end", className)} {...props} />;
+  return <div className={cn("flex flex-col-reverse gap-2 border-t border-divider px-6 py-4 sm:flex-row sm:justify-end", className)} {...props} />;
 }
 
 function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
-  return <DialogPrimitive.Title className={cn("text-base font-semibold tracking-[-.02em] text-[#101828]", className)} {...props} />;
+  return <DialogPrimitive.Title className={cn("text-lg font-extrabold tracking-[-.02em] text-body", className)} {...props} />;
 }
 
 function DialogDescription({ className, ...props }: DialogPrimitive.Description.Props) {
-  return <DialogPrimitive.Description className={cn("mt-1 text-xs leading-5 text-[#667085]", className)} {...props} />;
+  return <DialogPrimitive.Description className={cn("mt-1 text-[13px] leading-5 text-muted", className)} {...props} />;
 }
 
 export {
