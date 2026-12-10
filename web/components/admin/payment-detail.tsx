@@ -48,7 +48,7 @@ export function PaymentDetail({initialPayment,booking,passenger,trip,activity}:{
  const created = new Date(payment.createdAt).toLocaleString("en-ZA");
 
  return (
-  <DetailShell section="Payments" record={payment.publicId} width="narrow">
+  <DetailShell section="Payments" record={payment.publicId}>
    {message ? <Notice className="mb-5">{message}</Notice> : null}
 
    <RecordHeader

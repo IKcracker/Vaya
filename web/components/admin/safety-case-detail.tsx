@@ -44,7 +44,7 @@ export function SafetyCaseDetail({initialCase,trip,activity}:{initialCase:Safety
  async function patch(update:Record<string,unknown>){setSaving(true);setMessage(null);try{const r=await fetch(`/api/admin/safety-cases/${item.publicId}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(update)});const p=await r.json().catch(()=>null);if(!r.ok){setMessage(p?.error??"Unable to update case");return false;}setItem(c=>({...c,...update,status:String(update.status??c.status),updatedAt:new Date().toISOString()} as SafetyCase));router.refresh();return true;}finally{setSaving(false);}}
  async function save(fd:FormData){const ok=await patch({subject:String(fd.get("subject")||"").trim(),priority:String(fd.get("priority")||""),owner:String(fd.get("owner")||"").trim(),note:String(fd.get("note")||"").trim(),status:String(fd.get("status")||"")});if(ok){setEditOpen(false);setMessage("Safety case updated.");}}
  return (
-  <DetailShell section="Safety" record={item.publicId} width="narrow">
+  <DetailShell section="Safety" record={item.publicId}>
    {message ? <Notice className="mb-5">{message}</Notice> : null}
 
    <RecordHeader
