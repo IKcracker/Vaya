@@ -365,12 +365,21 @@ function bookingDatabase(ownerEmail) {
         desc: fn,
         gte: fn,
         ilike: fn,
+        isNull: fn,
         lt: fn,
         ne: fn,
       },
       "./index": {},
       "./transaction": { withDbTransaction: (callback) => callback(tx) },
       "./driver-documents": {},
+      // These tests cover private rides; the taxi rank module is covered by rank-rules.test.mts.
+      "./ranks": {
+        completeArrivedLoads: async () => 0,
+        expireDueHolds: async () => 0,
+        getRankLoad: async () => null,
+        parseVirtualLoadId: () => null,
+        searchRankDepartures: async () => [],
+      },
       "./schema": tables,
     },
     { crypto: { randomUUID: () => "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" } },
@@ -414,6 +423,12 @@ test("both booking APIs return a clear forbidden response for the owner", async 
   for (const kind of ["mobile", "public"]) {
     const api = load("web/app/api/" + kind + "/bookings/route.ts", {
       "@/lib/db": { isDatabaseConfigured: () => true },
+      "@/lib/db/ranks": {
+        isRankTripId: async () => false,
+        createRankBooking: async () => {
+          throw new Error("Not a taxi");
+        },
+      },
       "@/lib/db/public": {
         getPassengerAccountByEmail: async () => ({
           name: "Driver",

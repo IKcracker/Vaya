@@ -101,6 +101,8 @@ function database(options = {}) {
   const imports = {
     'server-only': {}, 'drizzle-orm': orm, './index': { getDb: () => db }, './schema': tables,
     './driver-documents': { getDriverVerificationSummary: async () => ({ readyToApprove: true }) },
+    // These tests cover private rides; the taxi rank module is covered by rank-rules.test.mts.
+    './ranks': { completeArrivedLoads: async () => 0, expireDueHolds: async () => 0, getRankLoad: async () => null, parseVirtualLoadId: () => null, searchRankDepartures: async () => [] },
     './transaction': { withDbTransaction: async callback => {
       const snapshot = structuredClone(state);
       events.push('begin');
@@ -277,6 +279,7 @@ test('booking creation validates the quote and uses the signed-in passenger inst
   let received;
   const api = load('web/app/api/mobile/bookings/route.ts', {
     '@/lib/db': { isDatabaseConfigured: () => true },
+    '@/lib/db/ranks': { isRankTripId: async () => false, createRankBooking: async () => { throw Error('Not a taxi'); } },
     '@/lib/passenger-auth': { getPassengerSession: async () => ({ status: 'authenticated', user: { email: 'account@example.test' } }), getMobileSessionCookie: () => '' },
     '@/lib/db/public': {
       getPassengerAccountByEmail: async email => ({ email, name: 'Passenger', city: 'Pretoria' }),
