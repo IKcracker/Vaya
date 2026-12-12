@@ -243,11 +243,35 @@ test('seat links reject fractional, excessive and malformed counts', () => {
 
 test('active journeys remain upcoming after departure and terminal bookings stay in history', () => {
   const api = load('mobile/src/lib/trip-state.ts');
-  const trip = { departureAt: '2020-01-01', bookingStatus: 'Confirmed', tripStatus: 'Boarding' };
-  assert.equal(api.isUpcomingBooking(trip, Date.now()), true);
-  assert.equal(api.isUpcomingBooking({ ...trip, tripStatus: 'On schedule' }, Date.now()), true);
-  assert.equal(api.isUpcomingBooking({ ...trip, bookingStatus: 'Cancelled' }, Date.now()), false);
-  assert.equal(api.isUpcomingBooking({ ...trip, tripStatus: 'Completed' }, Date.now()), false);
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const trip = { departureAt: '2026-12-12T09:00:00Z', bookingStatus: 'Confirmed', paymentStatus: 'Paid', tripStatus: 'Boarding' };
+  assert.equal(api.isUpcomingBooking(trip, now), true);
+  // An unpaid seat on a ride that has left is not a trip to come.
+  assert.equal(api.isUpcomingBooking({ ...trip, bookingStatus: 'Awaiting payment', paymentStatus: 'Pending' }, now), false);
+  assert.equal(api.isUpcomingBooking({ ...trip, tripStatus: 'On schedule' }, now), true);
+  assert.equal(api.isUpcomingBooking({ ...trip, bookingStatus: 'Cancelled' }, now), false);
+  assert.equal(api.isUpcomingBooking({ ...trip, tripStatus: 'Completed' }, now), false);
+});
+
+test('a trip nobody closed leaves upcoming once its leaving time is long past', () => {
+  const api = load('mobile/src/lib/trip-state.ts');
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const old = { departureAt: '2026-10-09T07:15:00Z', bookingStatus: 'Confirmed', paymentStatus: 'Paid', tripStatus: 'Boarding', amount: 'R900' };
+  for (const tripStatus of ['Boarding', 'On schedule', 'Scheduled', 'Full']) {
+    assert.equal(api.isStaleBooking({ ...old, tripStatus }, now), true);
+    assert.equal(api.isUpcomingBooking({ ...old, tripStatus }, now), false);
+  }
+  // Yesterday's taxi that the marshal never sent off, and one that is on the road.
+  const rank = { name: 'Rank', address: '', association: '', registration: '', departedAt: null };
+  assert.equal(api.isUpcomingBooking({ ...old, departureAt: '2026-12-11T07:00:00Z', rank }, now), false);
+  assert.equal(api.isUpcomingBooking({ ...old, departureAt: '2026-12-12T05:00:00Z', rank }, now), true);
+  assert.equal(api.isUpcomingBooking({ ...old, tripStatus: 'In progress', rank: { ...rank, departedAt: '2026-10-09T08:00:00Z' } }, now), true);
+  assert.equal(api.isStaleBooking({ ...old, tripStatus: 'Completed' }, now), false);
+  // It reads as past: nothing is due on it and there is no trip to follow.
+  assert.deepEqual({ ...api.describeBooking(old, now) }, { label: 'Date passed', tone: 'neutral', action: 'View details', target: 'payment' });
+  assert.equal(api.describeBooking({ ...old, rank }, now).target, 'ticket');
+  const unpaid = { ...old, paymentStatus: 'Pending', bookingStatus: 'Awaiting payment' };
+  assert.deepEqual({ ...api.describeBooking(unpaid, now) }, { label: 'Not paid', tone: 'neutral', action: 'View details', target: 'payment' });
 });
 
 test('unpaid bookings always surface as payment due before any trip status', () => {
@@ -263,6 +287,30 @@ test('unpaid bookings always surface as payment due before any trip status', () 
   assert.equal(api.describeBooking({ ...paid, tripStatus: 'On schedule' }).label, 'On schedule');
   assert.equal(api.describeBooking({ ...paid, tripStatus: 'Boarding' }).label, 'Boarding now');
   assert.equal(api.describeBooking({ ...paid, tripStatus: 'Completed' }).target, 'completed');
+});
+
+test('payment is never offered on a trip that has left or a seat whose time to pay ran out', () => {
+  const api = load('mobile/src/lib/trip-state.ts');
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const ride = { bookingStatus: 'Awaiting payment', paymentStatus: 'Pending', tripStatus: 'Scheduled', amount: 'R900', departureAt: '2026-12-12T14:00:00Z' };
+  assert.equal(api.isPaymentClosed(ride, now), false);
+  assert.equal(api.describeBooking(ride, now).action, 'Pay R900');
+  // A private ride that left an hour ago, even though the driver never ended it.
+  const left = { ...ride, tripStatus: 'Boarding', departureAt: '2026-12-12T11:00:00Z' };
+  assert.equal(api.isPaymentClosed(left, now), true);
+  assert.equal(api.describeBooking(left, now).label, 'Not paid');
+  assert.equal(api.describeBooking(left, now).action, 'View details');
+  assert.equal(api.isPaymentClosed({ ...ride, tripStatus: 'In progress' }, now), true);
+  // A taxi waits until it is full: a late estimate alone does not close payment, leaving does.
+  const rank = { name: 'Rank', address: '', association: '', registration: '', departedAt: null };
+  const seat = { ...ride, departureAt: '2026-12-12T11:00:00Z', rank, holdExpiresAt: '2026-12-12T12:10:00Z' };
+  assert.equal(api.isPaymentClosed(seat, now), false);
+  assert.equal(api.describeBooking(seat, now).action, 'Pay R900');
+  assert.equal(api.isPaymentClosed({ ...seat, rank: { ...rank, departedAt: '2026-12-12T11:30:00Z' } }, now), true);
+  assert.equal(api.isPaymentClosed({ ...seat, holdExpiresAt: '2026-12-12T11:59:00Z' }, now), true);
+  assert.equal(api.describeBooking({ ...seat, holdExpiresAt: '2026-12-12T11:59:00Z' }, now).target, 'ticket');
+  // A paid seat is never affected.
+  assert.equal(api.isPaymentClosed({ ...left, paymentStatus: 'Paid', bookingStatus: 'Confirmed' }, now), false);
 });
 
 test('reservation-release UI matches the server’s boarding, checkout and payment restrictions', () => {
@@ -293,4 +341,26 @@ test('booking creation validates the quote and uses the signed-in passenger inst
   assert.equal(received.passenger.email, 'account@example.test');
   assert.equal(received.expectedFareCents, 20000);
   assert.equal(received.seats, 2);
+});
+
+test('taxi seats are booked to pay online: a cash reservation is refused', async () => {
+  const taxi = [];
+  const api = load('web/app/api/mobile/bookings/route.ts', {
+    '@/lib/db': { isDatabaseConfigured: () => true },
+    '@/lib/db/ranks': { isRankTripId: async () => true, createRankBooking: async input => { taxi.push(input); return { id: 'BK-2' }; } },
+    '@/lib/passenger-auth': { getPassengerSession: async () => ({ status: 'authenticated', user: { email: 'account@example.test' } }), getMobileSessionCookie: () => '' },
+    '@/lib/db/public': {
+      getPassengerAccountByEmail: async email => ({ email, name: 'Passenger', city: 'Pretoria' }),
+      createPublicBooking: async () => { throw Error('Not a private ride'); },
+    },
+  });
+  const request = body => new Request('https://vaya.test/api', { method: 'POST', body: JSON.stringify(body) });
+  const refused = await api.POST(request({ tripId: 'TX-1', seats: 1, paymentMethod: 'cash' }));
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).code, 'CASH_NOT_OFFERED');
+  assert.equal(taxi.length, 0);
+  for (const body of [{ tripId: 'TX-1', seats: 1 }, { tripId: 'TX-1', seats: 2, paymentMethod: 'online' }]) {
+    assert.equal((await api.POST(request(body))).status, 201);
+  }
+  assert.deepEqual(taxi.map(input => input.paymentMethod), ['Online', 'Online']);
 });

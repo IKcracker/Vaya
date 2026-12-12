@@ -68,6 +68,8 @@ const TOWNS: [string, number, number][] = [
   ["Makhanda", -33.3042, 26.5328],
   ["Thohoyandou", -22.9456, 30.485],
   ["Tzaneen", -23.8332, 30.1635],
+  ["Phalaborwa", -23.943, 31.1411],
+  ["The Oaks", -24.3667, 30.6667],
   ["Mokopane", -24.1944, 29.0097],
   ["Musina", -22.3381, 30.0419],
   ["Bela-Bela", -24.8848, 28.29],

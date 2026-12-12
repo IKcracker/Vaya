@@ -1,4 +1,4 @@
-import type { RouteInput } from "@/lib/db/ranks";
+import type { RouteInput, RouteStop } from "@/lib/db/ranks";
 
 /** Reads and checks what an admin typed for ranks. Each parser returns the clean value or an error message. */
 
@@ -26,6 +26,39 @@ function whole(value: unknown, min: number, max: number) {
   if (value === null || value === undefined || (typeof value === "string" && !value.trim())) return null;
   const number = Number(value);
   return Number.isInteger(number) && number >= min && number <= max ? number : null;
+}
+
+/**
+ * Towns a route passes, typed one per line as "Town" or "Town, fare" (the fare to get off there;
+ * without one the stop costs the full fare). Also accepts a list of `{ name, fare }`.
+ */
+function parseStops(value: unknown): Parsed<RouteStop[]> {
+  const lines: unknown[] = typeof value === "string" ? value.split(/\r?\n/) : Array.isArray(value) ? value : [];
+  const stops: RouteStop[] = [];
+  for (const line of lines) {
+    let name = "";
+    let fare: unknown;
+    if (typeof line === "string") {
+      const comma = line.lastIndexOf(",");
+      name = text(comma < 0 ? line : line.slice(0, comma), 120);
+      fare = comma < 0 ? "" : line.slice(comma + 1).replace(/^\s*R/i, "").trim();
+    } else if (line && typeof line === "object") {
+      const item = line as Record<string, unknown>;
+      name = text(item.name, 120);
+      fare = item.fare;
+    }
+    if (!name) continue;
+    if (name.length < 2) return { error: `"${name}" is too short for a town on the way` };
+    if (stops.some((stop) => stop.name.toLowerCase() === name.toLowerCase())) {
+      return { error: `${name} is listed twice in the towns on the way` };
+    }
+    const hasFare = fare !== undefined && fare !== null && String(fare).trim() !== "";
+    const fareCents = hasFare ? cents(fare, 10, 5000) : null;
+    if (hasFare && fareCents === null) return { error: `Enter the fare to ${name} in rand, between R10 and R5,000` };
+    stops.push({ name, fareCents });
+  }
+  if (stops.length > 20) return { error: "A route can have up to 20 towns on the way" };
+  return { value: stops };
 }
 
 export function parseAssociation(body: Record<string, unknown>): Parsed<{
@@ -114,6 +147,11 @@ export function parseRouteTerms(body: Record<string, unknown>, partial: boolean)
     terms.dailyTaxis = taxis;
   }
   if (sent("dropOff")) terms.dropOff = text(body.dropOff, 240);
+  if (sent("stops")) {
+    const stops = parseStops(body.stops);
+    if ("error" in stops) return stops;
+    terms.stops = stops.value;
+  }
   return { value: terms };
 }
 
@@ -145,6 +183,9 @@ export function parseRoute(body: Record<string, unknown>): Parsed<RouteInput> {
   if (toCity.length < 2) return { error: "Enter the destination town" };
   const terms = parseRouteTerms(body, false);
   if ("error" in terms) return terms;
+  if (terms.value.stops?.some((stop) => stop.name.toLowerCase() === toCity.toLowerCase())) {
+    return { error: `${toCity} is where the route ends, so it cannot also be a town on the way` };
+  }
   return { value: { rankId: body.rankId, toCity, ...(terms.value as Omit<RouteInput, "rankId" | "toCity">) } };
 }
 

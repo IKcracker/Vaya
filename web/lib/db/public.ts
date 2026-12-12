@@ -7,7 +7,7 @@ import {
   getDriverVerificationSummary,
   getVehicleVerificationSummary,
 } from "./driver-documents";
-import { completeArrivedLoads, expireDueHolds, getRankLoad, parseVirtualLoadId, searchRankDepartures } from "./ranks";
+import { getRankLoad, parseVirtualLoadId, runTripHousekeeping, searchRankDepartures } from "./ranks";
 import {
   activityLogs,
   associations,
@@ -117,8 +117,14 @@ export async function searchPublicTrips(input: {
   to?: string;
   date?: string;
   passengers?: number;
+  /** Only taxis leaving from this rank. */
+  rankId?: string;
 }) {
-  const [rides, taxis] = await Promise.all([searchPrivateRides(input), searchRankDepartures(input)]);
+  // A search within one rank is for its taxis only.
+  const [rides, taxis] = await Promise.all([
+    input.rankId ? [] : searchPrivateRides(input),
+    searchRankDepartures(input),
+  ]);
   return [...taxis, ...rides].sort((a, b) => a.departureAt.localeCompare(b.departureAt));
 }
 
@@ -607,10 +613,9 @@ export async function getPassengerTripsByEmail(email: string) {
   const db = getDb();
   const normalized = email.trim().toLowerCase();
 
-  // Taxi trips have no driver in the app to mark them done, so they are closed once they must have arrived.
-  await completeArrivedLoads().catch((error) => console.error("Closing arrived taxi trips failed", error));
-  // A seat whose hold ran out must show as released, not as still reserved.
-  await expireDueHolds().catch((error) => console.error("Releasing expired taxi seats failed", error));
+  // Before listing: release seats nobody paid for in time, and close trips that have ended or that
+  // nobody ended, so the passenger sees what is really still coming up.
+  await runTripHousekeeping().catch((error) => console.error("Trip housekeeping failed", error));
 
   const rows = await db
     .select({
@@ -622,6 +627,7 @@ export async function getPassengerTripsByEmail(email: string) {
       holdExpiresAt: bookings.holdExpiresAt,
       closedReason: bookings.closedReason,
       movedAt: bookings.movedAt,
+      dropOffStop: bookings.dropOffStop,
       rankName: ranks.name,
       rankAddress: ranks.address,
       rankAssociation: associations.name,
@@ -658,7 +664,9 @@ export async function getPassengerTripsByEmail(email: string) {
 
   return rows.map((row) => ({
     id: row.bookingId,
-    route: `${row.fromCity} → ${row.toCity}`,
+    // A passenger who gets off on the way travels to that town, not to the end of the route.
+    route: `${row.fromCity} → ${row.dropOffStop ?? row.toCity}`,
+    dropOffStop: row.dropOffStop ?? null,
     paymentMethod: row.paymentMethod,
     checkedInAt: row.checkedInAt?.toISOString() ?? null,
     /** Taxi seats: pay by (online) or be checked in by (cash) this time, or the seat is released. */
@@ -675,6 +683,8 @@ export async function getPassengerTripsByEmail(email: string) {
           registration: row.vehicleRegistration ?? "",
           departedAt: row.departedAt?.toISOString() ?? null,
           arrivedAt: row.arrivedAt?.toISOString() ?? null,
+          /** The last town of the taxi's route. */
+          to: row.toCity,
         }
       : null,
     tripId: row.tripId,
@@ -704,7 +714,7 @@ export async function getPassengerBookingForPayment(
   const db = getDb();
   const normalized = email.trim().toLowerCase();
 
-  await expireDueHolds().catch((error) => console.error("Releasing expired taxi seats failed", error));
+  await runTripHousekeeping().catch((error) => console.error("Trip housekeeping failed", error));
 
   const [row] = await db
     .select({
@@ -720,6 +730,7 @@ export async function getPassengerBookingForPayment(
       holdExpiresAt: bookings.holdExpiresAt,
       closedReason: bookings.closedReason,
       movedAt: bookings.movedAt,
+      dropOffStop: bookings.dropOffStop,
       passengerId: passengers.id,
       passengerName: passengers.name,
       passengerEmail: passengers.email,
@@ -791,6 +802,10 @@ export async function getPassengerBookingForPayment(
               ? { latitude: row.rankLatitude, longitude: row.rankLongitude }
               : null,
           dropOff: row.dropOff ?? "",
+          /** The town on the way where this passenger gets off; null for the route's last town. */
+          dropOffStop: row.dropOffStop ?? null,
+          /** The last town of the taxi's route. */
+          to: row.toCity,
           registration: row.vehicleRegistration ?? "",
           driver: row.vehicleRegistration ? (row.taxiDriverName ?? "") : "",
           departedAt: row.departedAt?.toISOString() ?? null,
@@ -804,7 +819,7 @@ export async function getPassengerBookingForPayment(
     },
     trip: {
       id: row.tripId,
-      route: `${row.fromCity} → ${row.toCity}`,
+      route: `${row.fromCity} → ${row.dropOffStop ?? row.toCity}`,
       departureAt: row.departureAt.toISOString(),
       status: row.tripStatus,
     },
@@ -832,6 +847,14 @@ export async function createPendingMobilePayment(input: {
     }
     // A taxi seat must be paid for inside its hold: no new checkout once the time is up.
     if (booking.holdExpiresAt && booking.holdExpiresAt.getTime() <= Date.now()) {
+      throw new Error("BOOKING_CLOSED");
+    }
+    // Nobody pays for a trip that is over or has already left.
+    const [trip] = await db
+      .select({ status: trips.status, departureAt: trips.departureAt, departedAt: trips.departedAt, routeId: trips.routeId })
+      .from(trips).where(eq(trips.id, booking.tripId)).limit(1);
+    if (!trip || ["Completed", "Cancelled"].includes(trip.status) || trip.departedAt ||
+        (!trip.routeId && trip.departureAt.getTime() <= Date.now())) {
       throw new Error("BOOKING_CLOSED");
     }
 

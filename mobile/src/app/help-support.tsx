@@ -16,11 +16,11 @@ const REVEAL = FadeIn.duration(220).reduceMotion(ReduceMotion.System);
 const topics = [
   {
     title: "Booking a Taxi Seat",
-    body: "Search your route and pick a taxi time. Taxis leave when full, so the time shown is a guide; the marshal updates it as the taxi fills. Pay online to guarantee your seat (a small booking fee applies), or reserve and pay the fare in cash at the rank.",
+    body: "Search your route and pick a taxi time. Taxis leave when full, so the time shown is a guide; the marshal updates it as the taxi fills. You pay online when you book (a small booking fee applies), and the seat is yours once the payment goes through. You have 15 minutes to pay before the seat goes back on sale.",
   },
   {
     title: "At the Rank",
-    body: "Open your ticket from My Trips and show the booking code to the marshal. The ticket shows the rank, the drop-off point and your taxi's number plate once it is assigned. Arrive early: an unpaid seat can be given away when the taxi is ready to leave. If you paid online and missed the taxi, contact support to be rebooked or refunded.",
+    body: "Open your ticket from My Trips and show the booking code to the marshal. The ticket shows the rank, the drop-off point and your taxi's number plate once it is assigned. Arrive before the leaving time shown on your ticket. If you missed the taxi, contact support to be rebooked or refunded.",
   },
   {
     title: "Booking a Private Ride",

@@ -431,8 +431,8 @@ export async function createAuthenticatedBooking(
     tripId: string;
     seats: number;
     expectedFareCents?: number;
-    /** Rank taxis only: "cash" reserves the seat to be paid at the rank. */
-    paymentMethod?: 'online' | 'cash';
+    /** Rank taxis only: the town on the way where the passenger gets off. */
+    dropOff?: string;
   }
 ) {
   return request<{
@@ -504,6 +504,9 @@ export type PassengerBookingDetail = {
     association: string;
     coordinate: { latitude: number; longitude: number } | null;
     dropOff: string;
+    /** The route's last town, and the town on the way where this passenger gets off (null: the last town). */
+    to?: string;
+    dropOffStop?: string | null;
     registration: string;
     driver: string;
     departedAt: string | null;
@@ -1121,6 +1124,8 @@ export type MarshalPassenger = {
   late?: boolean;
   /** Moved here from a taxi that left early. */
   moved?: boolean;
+  /** The town on the way where this passenger gets off; null for the last town. */
+  dropOff?: string | null;
 };
 
 export type MarshalLoadDetail = {

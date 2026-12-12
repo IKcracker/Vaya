@@ -7,12 +7,58 @@ export function parseSeatCount(value: unknown): number | null {
   return Number.isInteger(seats) && seats >= 1 && seats <= 8 ? seats : null;
 }
 
+/** How long after its leaving time a trip that nobody closed still counts as coming up. */
+const STALE_AFTER_MS = 12 * 60 * 60 * 1000;
+
+function isClosedBooking(trip: Pick<PassengerTrip, "bookingStatus" | "tripStatus">) {
+  return ["Cancelled", "Completed", "Missed"].includes(trip.bookingStatus) ||
+    ["Cancelled", "Completed"].includes(trip.tripStatus);
+}
+
+/**
+ * True for a booking that was never closed although its leaving time passed long ago, for example
+ * a ride the driver never ended. It belongs with past trips, not with what is coming up.
+ */
+export function isStaleBooking(
+  trip: Pick<PassengerTrip, "bookingStatus" | "tripStatus" | "departureAt" | "rank">,
+  now: number,
+) {
+  if (isClosedBooking(trip)) return false;
+  // A taxi that has left is on the road: the server closes it once the route's travel time is up.
+  if (trip.rank?.departedAt) return false;
+  return new Date(trip.departureAt).getTime() + STALE_AFTER_MS < now;
+}
+
+/**
+ * True when an unpaid booking can no longer be paid: the trip has left, or the time to pay ran out.
+ * The server refuses the payment in the same cases, so the app must not offer it.
+ */
+export function isPaymentClosed(
+  trip: {
+    bookingStatus: string;
+    paymentStatus: string;
+    tripStatus: string;
+    departureAt?: string;
+    holdExpiresAt?: string | null;
+    rank?: { departedAt?: string | null } | null;
+  },
+  now: number,
+) {
+  if (trip.paymentStatus === "Paid") return false;
+  if (isClosedBooking(trip) || trip.tripStatus === "In progress") return true;
+  if (trip.holdExpiresAt && new Date(trip.holdExpiresAt).getTime() <= now) return true;
+  // A rank taxi waits until it is full, so only its real leaving closes payment.
+  if (trip.rank) return Boolean(trip.rank.departedAt);
+  return trip.departureAt ? new Date(trip.departureAt).getTime() <= now : false;
+}
+
 export function isUpcomingBooking(trip: PassengerTrip, now: number) {
-  if (["Cancelled", "Completed", "Missed"].includes(trip.bookingStatus) ||
-      ["Cancelled", "Completed"].includes(trip.tripStatus)) return false;
+  if (isClosedBooking(trip) || isStaleBooking(trip, now)) return false;
+  // An unpaid seat on a trip that has left is not a trip to come.
+  if (isPaymentClosed(trip, now)) return false;
   // A rank taxi leaves when full, so its time is an estimate: the seat stays current until the trip ends.
   if (trip.rank) return true;
-  // Active journeys remain reachable after their scheduled departure time.
+  // Active journeys remain reachable for a while after their scheduled departure time.
   return ["Boarding", "On schedule"].includes(trip.tripStatus) ||
     new Date(trip.departureAt).getTime() >= now;
 }
@@ -24,7 +70,10 @@ export type BookingTone = "warning" | "success" | "info" | "neutral";
  * Payment comes first: an unpaid reservation is not a confirmed trip.
  */
 export function describeBooking(trip: Pick<PassengerTrip,
-  "bookingStatus" | "paymentStatus" | "tripStatus" | "amount" | "rank" | "paymentMethod" | "checkedInAt" | "closedReason">): {
+  "bookingStatus" | "paymentStatus" | "tripStatus" | "amount" | "rank" | "paymentMethod" | "checkedInAt" | "closedReason"> &
+  Partial<Pick<PassengerTrip, "departureAt" | "holdExpiresAt">>,
+  /** The current time: payment is only offered while the trip can still be paid for. */
+  now: number = Date.now()): {
   label: string;
   tone: BookingTone;
   action: string;
@@ -32,6 +81,15 @@ export function describeBooking(trip: Pick<PassengerTrip,
   target: "payment" | "progress" | "completed" | "ticket";
 } {
   const paid = trip.paymentStatus === "Paid";
+  const open = !isClosedBooking(trip);
+  if (open && !paid && !trip.checkedInAt && isPaymentClosed(trip, now)) {
+    // The trip left without this seat being paid: nothing is due and nothing can be paid.
+    return { label: "Not paid", tone: "neutral", action: "View details", target: trip.rank ? "ticket" : "payment" };
+  }
+  if (open && trip.departureAt && isStaleBooking({ ...trip, departureAt: trip.departureAt }, now)) {
+    // The leaving time passed long ago and nobody closed the trip: there is no live trip to follow.
+    return { label: "Date passed", tone: "neutral", action: "View details", target: trip.rank ? "ticket" : "payment" };
+  }
   if (trip.rank) {
     const ticket = { action: "Show ticket", target: "ticket" as const };
     if (trip.bookingStatus === "Cancelled" || trip.tripStatus === "Cancelled") {

@@ -10,13 +10,14 @@ import { Design } from "@/constants/design";
 import { themedStyles, useColors } from "@/hooks/use-design";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
-import { useMemo, useState, useCallback } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useState, useCallback } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
   API_URL,
+  findStop,
   getRoutePreview,
   getTrip,
   PublicTrip,
@@ -84,8 +85,11 @@ export default function TripDetailScreen() {
   const styles = useStyles();
   const C = useColors();
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string; passengers?: string }>();
+  const params = useLocalSearchParams<{ id?: string; passengers?: string; stop?: string }>();
   const id = typeof params.id === "string" ? params.id : "";
+  // The town on the way the passenger searched for, until they pick another on this screen.
+  const searchedStop = typeof params.stop === "string" ? params.stop : "";
+  const [pickedStop, setPickedStop] = useState<string | null>(null);
   const passengers = Math.max(
     1,
     Number(typeof params.passengers === "string" ? params.passengers : "1") ||
@@ -142,14 +146,6 @@ export default function TripDetailScreen() {
       };
     }, [id]),
   );
-  const total = useMemo(
-    () =>
-      trip
-        ? `R${((trip.fareCents * passengers) / 100).toFixed(trip.fareCents % 100 === 0 ? 0 : 2)}`
-        : "R0",
-    [passengers, trip],
-  );
-
   if (loading || !trip || error)
     return loading ? (
       <TripMapLayoutSkeleton label="Loading ride" />
@@ -173,6 +169,14 @@ export default function TripDetailScreen() {
       </SafeAreaView>
     );
 
+  // A taxi from a rank leaves when full: its time is an estimate and the association runs it.
+  const rank = trip.rank ?? null;
+  // Where the passenger gets off: a town on the way has its own fare; otherwise the last town.
+  const stop = findStop(rank, pickedStop ?? searchedStop);
+  const fareCents = stop?.fareCents ?? trip.fareCents;
+  const fare = stop?.fare ?? trip.fare;
+  const total = `R${((fareCents * passengers) / 100).toFixed(fareCents % 100 === 0 ? 0 : 2)}`;
+  const destination = stop?.name ?? trip.to;
   const blocked =
     !ownership.checked ||
     (!ownership.owned && trip.availableSeats < passengers);
@@ -187,12 +191,11 @@ export default function TripDetailScreen() {
           : "Continue · " + total;
   const bookable = !blocked && !ownership.owned && mode !== "driver";
   const colour = vehicleDetail(trip, "vehicleColor");
-  // A taxi from a rank leaves when full: its time is an estimate and the association runs it.
-  const rank = trip.rank ?? null;
   const host = rank ? rank.association : trip.driver.name;
   const departs = new Date(trip.departureAt).getTime();
   // Arrival is an estimate: departure plus the association's own travel time, or the road route's.
-  const travelMinutes = rank?.durationMinutes ?? route?.durationMinutes ?? null;
+  // The travel time is to the last town, so there is no estimate for a town on the way.
+  const travelMinutes = stop ? null : (rank?.durationMinutes ?? route?.durationMinutes ?? null);
   const arrives = travelMinutes ? departs + travelMinutes * 60_000 : null;
   const seatIcons = Math.max(0, Math.min(trip.seatCapacity, MAX_SEAT_ICONS));
   const freeIcons = Math.max(0, Math.min(trip.availableSeats, seatIcons));
@@ -203,7 +206,7 @@ export default function TripDetailScreen() {
       from={trip.from}
       to={trip.to}
       message={routeMessage}
-      title={trip.from + " → " + trip.to}
+      title={trip.from + " → " + destination}
       subtitle={
         formatDeparture(trip.departureAt) +
         " · " +
@@ -225,11 +228,11 @@ export default function TripDetailScreen() {
           <View style={styles.footerRow}>
             <View style={styles.price}>
               <Odometer
-                value={trip.fare}
+                value={fare}
                 height={30}
                 style={styles.priceValue}
                 delay={250}
-                accessibilityLabel={trip.fare + " per seat"}
+                accessibilityLabel={fare + " per seat"}
               />
               <Text style={styles.priceCaption}>per seat</Text>
             </View>
@@ -249,7 +252,11 @@ export default function TripDetailScreen() {
                   if (mode === "driver") setMode("passenger");
                   router.push({
                     pathname: "/booking/[id]",
-                    params: { id: trip.id, seats: String(passengers) },
+                    params: {
+                      id: trip.id,
+                      seats: String(passengers),
+                      ...(stop ? { stop: stop.name } : {}),
+                    },
                   });
                 }
               }}
@@ -325,7 +332,7 @@ export default function TripDetailScreen() {
               <Text style={[styles.legTime, styles.legUnknown]}>--:--</Text>
             )}
             <Text style={[styles.legCity, styles.legCityEnd]} numberOfLines={2}>
-              {trip.to}
+              {destination}
             </Text>
           </View>
         </View>
@@ -348,6 +355,43 @@ export default function TripDetailScreen() {
                 formatTime(departs) +
                 ". Booking holds your seat."}
             </Text>
+          </View>
+        </Animated.View>
+      ) : null}
+
+      {/* Towns on the way: where the passenger gets off decides the fare. */}
+      {rank?.stops?.length ? (
+        <Animated.View entering={enter(1)} style={[styles.card, styles.gap]}>
+          <Text style={styles.kicker}>Where do you get off?</Text>
+          <Text style={styles.stopsNote}>
+            {"This taxi passes " + rank.stops.map((item) => item.name).join(", ") + " on the way to " + trip.to + "."}
+          </Text>
+          <View accessibilityRole="radiogroup" style={styles.stops}>
+            {[...rank.stops, { name: trip.to, fareCents: trip.fareCents, fare: trip.fare }].map((item, index) => {
+              const last = index === rank.stops!.length;
+              const selected = last ? !stop : stop?.name === item.name;
+              return (
+                <Pressable
+                  key={item.name}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={
+                    "Get off at " + item.name + (last ? ", the last stop" : "") + ", " + item.fare + " per seat"
+                  }
+                  onPress={() => setPickedStop(last ? "" : item.name)}
+                  style={({ pressed }) => [styles.stopRow, selected && styles.stopRowSelected, pressed && styles.stopPressed]}
+                >
+                  <View style={[styles.stopRadio, selected && styles.stopRadioSelected]}>
+                    {selected ? <View style={styles.stopRadioDot} /> : null}
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={styles.stopName} numberOfLines={1}>{item.name}</Text>
+                    {last ? <Text style={styles.stopMeta}>Last stop</Text> : null}
+                  </View>
+                  <Text style={styles.stopFare}>{item.fare}</Text>
+                </Pressable>
+              );
+            })}
           </View>
         </Animated.View>
       ) : null}
@@ -477,7 +521,7 @@ export default function TripDetailScreen() {
         <View style={styles.fare}>
           <Text style={styles.kicker}>Per seat</Text>
           <Text style={styles.fareValue} numberOfLines={1} adjustsFontSizeToFit>
-            {trip.fare}
+            {fare}
           </Text>
           <Text style={styles.fareNote} numberOfLines={1}>
             {passengers + (passengers === 1 ? " seat" : " seats") + " · " + total}
@@ -494,7 +538,7 @@ export default function TripDetailScreen() {
           <Text style={styles.safetyTitle}>{rank ? "At the rank" : "Safe ride"}</Text>
           <Text style={styles.safetyText}>
             {rank
-              ? "Pay online now, or in cash when you board. Show your booking code to the queue marshal at " +
+              ? "Pay online to secure your seat, then show your booking code to the queue marshal at " +
                 rank.name +
                 "."
               : "Driver and vehicle verification are checked before booking."}
@@ -568,6 +612,38 @@ const useStyles = themedStyles((C, t) => ({
     boxShadow: t.shadow.card,
   },
   kicker: { color: C.muted, fontSize: 12, fontWeight: "700", letterSpacing: 0.2 },
+
+  // Towns on the way
+  stopsNote: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  stops: { marginTop: 10, gap: 8 },
+  stopRow: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: C.border,
+    backgroundColor: C.field,
+  },
+  stopRowSelected: { borderColor: C.primary, backgroundColor: C.limeSoft },
+  stopPressed: { opacity: 0.8 },
+  stopRadio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: C.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stopRadioSelected: { borderColor: C.primary },
+  stopRadioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.primary },
+  stopName: { color: C.text, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
+  stopMeta: { color: C.muted, fontSize: 12, marginTop: 1 },
+  stopFare: { color: C.text, fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] },
 
   // Route header
   routeTop: { flexDirection: "row", alignItems: "center", gap: 10 },
