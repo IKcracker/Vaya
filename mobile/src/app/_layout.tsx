@@ -164,6 +164,7 @@ function ThemedRoot() {
             <Stack.Screen name="booking/[id]" />
             <Stack.Screen name="payment/[id]" />
             <Stack.Screen name="ticket/[id]" />
+            <Stack.Screen name="ranks" />
             <Stack.Screen name="rank-marshal" />
             <Stack.Screen name="rank-load/[id]" />
             <Stack.Screen name="driver-application" />

@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 
 type Rank = { id: string; name: string; city: string; address: string; status: string };
 
@@ -40,6 +41,8 @@ type TaxiRoute = {
   durationMinutes: number;
   /** Taxis the rank has for this route on a normal day; 0 means none published, so nothing sells. */
   dailyTaxis: number;
+  /** Towns the taxi passes where passengers can get off; `ownFare` when the stop has its own fare. */
+  stops: { name: string; fareCents: number; fare: string; ownFare: boolean }[];
   /** Coming dates that differ from the normal day. */
   serviceDays: { id: string; date: string; taxis: number | null; closed: boolean; note: string }[];
   status: string;
@@ -189,6 +192,7 @@ export function RanksView({ query }: { query: string }) {
           durationMinutes: Math.round(Number(value("durationHours")) * 60),
           dailyTaxis: value("dailyTaxis"),
           dropOff: value("dropOff"),
+          stops: value("stops"),
         };
         if (form.route) await send(`/api/admin/ranks/route/${form.route.id}`, "PATCH", terms);
         else
@@ -440,6 +444,11 @@ export function RanksView({ query }: { query: string }) {
                                 {route.from} → {route.to}
                               </div>
                               <div className="mt-0.5 whitespace-nowrap text-xs text-muted">{route.rank}</div>
+                              {route.stops.length ? (
+                                <div className="mt-0.5 max-w-64 text-xs text-muted">
+                                  via {route.stops.map((stop) => stop.name).join(", ")}
+                                </div>
+                              ) : null}
                             </TableCell>
                             <TableCell className="font-bold text-body tabular">{route.fare}</TableCell>
                             <TableCell className="tabular">{route.bookingFee}</TableCell>
@@ -740,6 +749,22 @@ function FormFields({ form }: { form: Form }) {
         placeholder="Polokwane Taxi Rank, Church St"
         defaultValue={route?.dropOff}
       />
+      <div className="space-y-2">
+        <Label htmlFor="rank-form-stops">Towns on the way</Label>
+        <Textarea
+          id="rank-form-stops"
+          name="stops"
+          rows={4}
+          placeholder={"Polokwane, 300\nTzaneen, 380\nThe Oaks"}
+          defaultValue={route?.stops
+            .map((stop) => (stop.ownFare ? `${stop.name}, ${stop.fareCents / 100}` : stop.name))
+            .join("\n")}
+        />
+        <p className="text-xs leading-5 text-muted">
+          One town per line, in the order the taxi passes them. Passengers searching for any of these towns find this
+          taxi and can get off there. Add the fare to that town after a comma; without one it costs the full fare.
+        </p>
+      </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field
           label="Fare (R)"
@@ -821,7 +846,7 @@ function FormFields({ form }: { form: Form }) {
         />
       </div>
       <p className="text-xs leading-5 text-muted">
-        The online fee is added per seat when a passenger pays in the app. Cash at the rank is the fare only. Once
+        The online fee is added per seat when a passenger pays in the app. Walk-up passengers pay the fare at the rank. Once
         every taxi for a day has bookings, the remaining times show as sold out.
       </p>
     </>

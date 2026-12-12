@@ -203,12 +203,12 @@ const STEPS: { icon: AppIconName; title: string; text: string }[] = [
   {
     icon: "ticket",
     title: "Book your seat",
-    text: "See the fare and when the taxi should leave. Pay online, or reserve and pay cash at the rank.",
+    text: "See the fare and when the taxi should leave. Pay online and the seat is yours.",
   },
   {
     icon: "taxi",
     title: "Show your code and board",
-    text: "At the rank, show the marshal your booking code. Your seat is held until the taxi is ready to leave.",
+    text: "At the rank, show the marshal your booking code. Your paid seat is waiting for you.",
   },
 ];
 

@@ -1,5 +1,6 @@
 import { isDatabaseConfigured } from "@/lib/db";
 import { searchPublicTrips } from "@/lib/db/public";
+import { isUuid } from "@/lib/rank-input";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
       to: url.searchParams.get("to") ?? undefined,
       date: url.searchParams.get("date") ?? undefined,
       passengers: Number.isFinite(passengers) ? passengers : 1,
+      rankId: isUuid(url.searchParams.get("rank")) ? (url.searchParams.get("rank") as string) : undefined,
     });
 
     return Response.json(

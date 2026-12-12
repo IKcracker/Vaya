@@ -2,8 +2,8 @@ import { useTravelMode } from "@/providers/travel-mode-provider";
 import DriverRides from "../driver-rides";
 import { ScreenState } from "@/components/screen-state";
 import { AppIcon, type AppIconName } from "@/components/app-icon";
-import { DriverAvatar, PassengerJourneyCard } from "@/components/journey-card";
-import { Badge, Button, RouteDot, RouteLine, type BadgeTone } from "@/components/ui/kit";
+import { PassengerJourneyCard } from "@/components/journey-card";
+import { Badge, Button, type BadgeTone } from "@/components/ui/kit";
 import { PressableScale, Skeleton, enter } from "@/components/ui/motion";
 import { TickRing } from "@/components/ui/tick-ring";
 import { Design } from "@/constants/design";
@@ -29,7 +29,6 @@ import { useRouter, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { fetchPassengerTrips, PassengerTrip } from "@/lib/auth";
-import { API_URL } from "@/lib/api";
 import { formatRand } from "@/lib/routes";
 import { describeBooking, isUpcomingBooking, type BookingTone } from "@/lib/trip-state";
 import { formatTime, relativeDay, timeLeft } from "@/lib/trip-format";
@@ -72,6 +71,45 @@ function routeStops(route: string) {
   return parts.length >= 2 ? { from: parts[0], to: parts[parts.length - 1] } : null;
 }
 
+/** Every booking a passenger holds on one car (a taxi or a ride). */
+type CarBookings = { key: string; bookings: PassengerTrip[] };
+
+/** Which booking speaks for a car: one that needs paying first, a closed one last. */
+const TONE_ORDER: Record<BookingTone, number> = { warning: 0, info: 1, success: 2, neutral: 3 };
+
+/** What to show for a booking now: a trip that has left reads as past, never as something to pay. */
+function stateOf(trip: PassengerTrip, now: number) {
+  return describeBooking(trip, now);
+}
+
+/** Folds bookings on the same car together and orders the cars by departure. */
+function groupByCar(trips: PassengerTrip[], soonestFirst: boolean, now: number): CarBookings[] {
+  const cars = new Map<string, PassengerTrip[]>();
+  for (const trip of trips) cars.set(trip.tripId, [...(cars.get(trip.tripId) ?? []), trip]);
+  const departure = (car: CarBookings) => new Date(car.bookings[0].departureAt).getTime();
+  return [...cars]
+    .map(([key, bookings]) => ({
+      key,
+      bookings: [...bookings].sort(
+        (a, b) =>
+          TONE_ORDER[stateOf(a, now).tone] - TONE_ORDER[stateOf(b, now).tone] ||
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      ),
+    }))
+    .sort((a, b) => (soonestFirst ? departure(a) - departure(b) : departure(b) - departure(a)));
+}
+
+function seatsText(seats: number) {
+  return seats + (seats === 1 ? " seat" : " seats");
+}
+
+/** The amount and where it stands: paid, due online, or cash to bring to the rank. */
+function amountText(trip: PassengerTrip, closed: boolean) {
+  if (trip.paymentStatus === "Paid") return trip.amount + " paid";
+  if (closed) return trip.amount;
+  return trip.amount + (trip.paymentMethod === "Cash" ? " cash at the rank" : " due");
+}
+
 function PassengerTripsScreen() {
   const styles = useStyles();
   const C = useColors();
@@ -83,6 +121,8 @@ function PassengerTripsScreen() {
   const [loading, setLoading] = useState(Boolean(session));
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("upcoming");
+  // Which multi-booking cards the person opened or closed by hand.
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
   useFocusEffect(
     useCallback(
       () => {
@@ -146,10 +186,13 @@ function PassengerTripsScreen() {
     </SafeAreaView>
   );
   const data = tab === "upcoming" ? upcoming : history;
-  const lead = tab === "upcoming" ? soonest : null;
-  const rest = lead ? data.filter((trip) => trip !== lead) : data;
+  // One card per car, soonest first for what is coming and latest first for what has passed.
+  const cars = groupByCar(data, tab === "upcoming", now);
+  // The next departure is shown as a ticket when the car holds a single booking.
+  const lead = tab === "upcoming" && cars[0]?.bookings.length === 1 ? cars[0].bookings[0] : null;
+  const rest = lead ? cars.slice(1) : cars;
   const openBooking = (trip: PassengerTrip) => {
-    const state = describeBooking(trip);
+    const state = stateOf(trip, now);
     if (state.target === "progress")
       router.push({ pathname: "/trip-progress/[id]", params: { id: trip.tripId } });
     else if (state.target === "completed")
@@ -173,7 +216,7 @@ function PassengerTripsScreen() {
           <TripSummary
             trips={trips}
             soonest={soonest}
-            taken={history.filter((trip) => describeBooking(trip).target === "completed").length}
+            taken={history.filter((trip) => describeBooking(trip, now).target === "completed").length}
             now={now}
           />
         ) : null}
@@ -222,11 +265,30 @@ function PassengerTripsScreen() {
                   <PassengerJourneyCard trip={lead} onPress={() => openBooking(lead)} />
                 </Animated.View>
               ) : null}
-              {rest.map((trip, index) => (
-                <Animated.View key={trip.id} entering={enter(Math.min(index + (lead ? 3 : 2), 8))}>
-                  <BookingCard trip={trip} onPress={() => openBooking(trip)} />
-                </Animated.View>
-              ))}
+              {rest.map((car, index) => {
+                const only = car.bookings.length === 1 ? car.bookings[0] : null;
+                const key = tab + ":" + car.key;
+                // With no ticket above it, the next car's bookings start open.
+                const open = opened[key] ?? (tab === "upcoming" && !lead && index === 0);
+                return (
+                  <Animated.View key={car.key} entering={enter(Math.min(index + (lead ? 3 : 2), 8))}>
+                    {only ? (
+                      <BookingCard trip={only} now={now} onPress={() => openBooking(only)} />
+                    ) : (
+                      <CarCard
+                        bookings={car.bookings}
+                        now={now}
+                        open={open}
+                        onToggle={() => {
+                          haptic.select();
+                          setOpened((value) => ({ ...value, [key]: !open }));
+                        }}
+                        onOpen={openBooking}
+                      />
+                    )}
+                  </Animated.View>
+                );
+              })}
             </View>
           ) : (
             <Animated.View entering={enter(2)} style={styles.emptyCard}>
@@ -381,83 +443,143 @@ function SegmentLabel({ label, slot, position }: { label: string; slot: number; 
   return <Animated.Text style={[styles.segmentText, tint]}>{label}</Animated.Text>;
 }
 
-/** Booking card: date, status, route rail, driver, amount and the next action. */
-function BookingCard({ trip, onPress }: { trip: PassengerTrip; onPress: () => void }) {
+/** What tapping a booking does: a lime pill when money is due, a link otherwise. */
+function BookingAction({ label, due }: { label: string; due: boolean }) {
   const styles = useStyles();
   const C = useColors();
-  const state = describeBooking(trip);
-  const due = state.tone === "warning";
+  return due ? (
+    <View style={styles.payPill}>
+      <Text style={styles.payPillText} numberOfLines={1}>{label}</Text>
+      <AppIcon name="arrow" size={15} color={C.onLime} />
+    </View>
+  ) : (
+    <View style={styles.viewLink}>
+      <Text style={styles.linkText} numberOfLines={1}>{label}</Text>
+      <AppIcon name="arrow" size={16} color={C.primary} />
+    </View>
+  );
+}
+
+/** Date and status line shared by both kinds of card. */
+function CardTop({ departureAt, label, tone }: { departureAt: string; label: string; tone: BookingTone }) {
+  const styles = useStyles();
+  const C = useColors();
+  return (
+    <View style={styles.cardTop}>
+      <View style={styles.datePill}>
+        <AppIcon name="clock" size={13} color={C.text} />
+        <Text style={styles.datePillText} numberOfLines={1}>
+          {formatDate(departureAt)}
+        </Text>
+      </View>
+      <Badge label={label} tone={BADGE_TONE[tone]} />
+    </View>
+  );
+}
+
+/** A single booking on its car: a short card that opens the ticket, the payment or the trip. */
+function BookingCard({ trip, now, onPress }: { trip: PassengerTrip; now: number; onPress: () => void }) {
+  const styles = useStyles();
+  const state = stateOf(trip, now);
   const paid = trip.paymentStatus === "Paid";
-  const stops = routeStops(trip.route);
   return (
     <PressableScale
       scaleTo={0.98}
       accessibilityRole="button"
-      accessibilityLabel={`${trip.route}, ${state.label}. ${state.action}`}
+      accessibilityLabel={`${trip.route}, ${formatDate(trip.departureAt)}, ${state.label}. ${state.action}`}
       onPress={onPress}
       style={styles.card}
     >
-      <View style={styles.cardTop}>
-        <View style={styles.datePill}>
-          <AppIcon name="clock" size={13} color={C.text} />
-          <Text style={styles.datePillText} numberOfLines={1}>
-            {formatDate(trip.departureAt)}
-          </Text>
-        </View>
-        <Badge label={state.label} tone={BADGE_TONE[state.tone]} />
-      </View>
-
-      {stops ? (
-        <View style={styles.route}>
-          <View style={styles.stop}>
-            <View style={styles.stopMarker}><RouteDot kind="origin" /></View>
-            <Text style={[styles.city, styles.flex]} numberOfLines={1}>{stops.from}</Text>
-          </View>
-          <View style={styles.stopMarker}><RouteLine height={14} /></View>
-          <View style={styles.stop}>
-            <View style={styles.stopMarker}><RouteDot kind="destination" /></View>
-            <Text style={[styles.city, styles.flex]} numberOfLines={1}>{stops.to}</Text>
-          </View>
-        </View>
-      ) : (
-        <Text style={[styles.city, styles.route]}>{trip.route}</Text>
-      )}
-
-      <View style={styles.people}>
-        <DriverAvatar
-          name={trip.driver}
-          photo={trip.driverProfileImageUrl ? { uri: `${API_URL}${trip.driverProfileImageUrl}` } : null}
-          size={40}
-        />
+      <CardTop departureAt={trip.departureAt} label={state.label} tone={state.tone} />
+      <Text style={[styles.city, styles.route]} numberOfLines={1}>{trip.route}</Text>
+      <View style={styles.cardBottom}>
         <View style={styles.flex}>
-          <Text style={styles.driver} numberOfLines={1}>{trip.driver}</Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {trip.seats} seat{trip.seats === 1 ? "" : "s"} · {trip.rank ? trip.rank.name : trip.tripStatus}
+            {seatsText(trip.seats)} · {trip.rank ? trip.rank.name : trip.driver}
+          </Text>
+          <Text style={[styles.money, paid && styles.moneyPaid]} numberOfLines={1}>
+            {amountText(trip, state.tone === "neutral")}
           </Text>
         </View>
-        <Text style={styles.amount}>{trip.amount}</Text>
-      </View>
-
-      <View style={styles.footer}>
-        <View style={styles.payment}>
-          <AppIcon name={paid ? "check" : "wallet"} size={14} color={paid ? C.success : C.muted} />
-          <Text style={[styles.paymentText, paid && styles.paymentPaid]}>
-            {paid ? "Paid" : "Not paid"}
-          </Text>
-        </View>
-        {due ? (
-          <View style={styles.payPill}>
-            <Text style={styles.payPillText} numberOfLines={1}>{state.action}</Text>
-            <AppIcon name="arrow" size={15} color={C.onLime} />
-          </View>
-        ) : (
-          <View style={styles.viewLink}>
-            <Text style={styles.linkText} numberOfLines={1}>{state.action}</Text>
-            <AppIcon name="arrow" size={16} color={C.primary} />
-          </View>
-        )}
+        <BookingAction label={state.action} due={state.tone === "warning"} />
       </View>
     </PressableScale>
+  );
+}
+
+/**
+ * Several bookings on the same car, folded into one card. The header shows the car and the
+ * booking that most needs attention; opening it lists each booking with its own action.
+ */
+function CarCard({
+  bookings,
+  now,
+  open,
+  onToggle,
+  onOpen,
+}: {
+  bookings: PassengerTrip[];
+  now: number;
+  open: boolean;
+  onToggle: () => void;
+  onOpen: (trip: PassengerTrip) => void;
+}) {
+  const styles = useStyles();
+  const C = useColors();
+  const first = bookings[0];
+  // Bookings arrive ordered by urgency, so the first one speaks for the car.
+  const state = stateOf(first, now);
+  const seats = bookings.reduce((sum, trip) => sum + trip.seats, 0);
+  return (
+    <View style={styles.card}>
+      <PressableScale
+        scaleTo={0.98}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${first.route}, ${formatDate(first.departureAt)}, ${bookings.length} bookings, ${seatsText(seats)}, ${state.label}. ${open ? "Hide the bookings" : "Show the bookings"}`}
+        onPress={onToggle}
+      >
+        <CardTop departureAt={first.departureAt} label={state.label} tone={state.tone} />
+        <View style={styles.carRow}>
+          <View style={styles.flex}>
+            <Text style={[styles.city, styles.route]} numberOfLines={1}>{first.route}</Text>
+            <Text style={[styles.meta, styles.carMeta]} numberOfLines={1}>
+              {seatsText(seats)} · {bookings.length} bookings · {first.rank ? first.rank.name : first.driver}
+            </Text>
+          </View>
+          <View style={[styles.toggle, open && styles.toggleOpen]}>
+            <View style={{ transform: [{ rotate: open ? "-90deg" : "90deg" }] }}>
+              <AppIcon name="chevron" size={20} color={open ? C.onLime : C.text} />
+            </View>
+          </View>
+        </View>
+      </PressableScale>
+      {open ? (
+        <Animated.View entering={enter(0)} style={styles.seatList}>
+          {bookings.map((trip) => {
+            const own = stateOf(trip, now);
+            const closed = own.tone === "neutral";
+            const detail = seatsText(trip.seats) + " · " + (closed ? own.label : amountText(trip, false));
+            return (
+              <PressableScale
+                key={trip.id}
+                scaleTo={0.98}
+                accessibilityRole="button"
+                accessibilityLabel={`Booking ${trip.id}, ${detail}. ${own.action}`}
+                onPress={() => onOpen(trip)}
+                style={styles.seatRow}
+              >
+                <View style={styles.flex}>
+                  <Text style={styles.code} numberOfLines={1}>{trip.id}</Text>
+                  <Text style={styles.meta} numberOfLines={1}>{detail}</Text>
+                </View>
+                <BookingAction label={own.action} due={own.tone === "warning"} />
+              </PressableScale>
+            );
+          })}
+        </Animated.View>
+      ) : null}
+    </View>
   );
 }
 
@@ -526,8 +648,9 @@ const useStyles = themedStyles((C, t) => ({
   ringLabel: { color: C.muted, fontSize: 13, fontWeight: "600" },
   ringValue: { color: C.text, fontSize: 34, fontWeight: "800", letterSpacing: -1.2, marginTop: 2, fontVariant: ["tabular-nums"] },
   ringNote: { color: C.muted, fontSize: 13, marginTop: 2, maxWidth: 130 },
+  // Sits clear of the ring: the date must not cover its ticks.
   ringPill: {
-    marginTop: -14,
+    marginTop: 12,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: Design.radius.pill,
@@ -590,7 +713,7 @@ const useStyles = themedStyles((C, t) => ({
 
   // Booking card
   card: {
-    padding: 18,
+    padding: 16,
     borderRadius: Design.radius.card,
     backgroundColor: C.surface,
     borderWidth: 1,
@@ -614,28 +737,38 @@ const useStyles = themedStyles((C, t) => ({
     backgroundColor: C.field,
   },
   datePillText: { color: C.text, fontSize: 12, fontWeight: "600", flexShrink: 1 },
-  route: { marginTop: 16 },
-  stop: { flexDirection: "row", alignItems: "center", gap: 12 },
-  stopMarker: { width: 13, alignItems: "center" },
+  route: { marginTop: 12 },
   city: { color: C.text, fontSize: 16, fontWeight: "800", letterSpacing: -0.3 },
+  cardBottom: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 6 },
   people: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16 },
-  driver: { color: C.text, fontSize: 14, fontWeight: "700" },
   meta: { color: C.muted, fontSize: 12, lineHeight: 17, marginTop: 2 },
-  amount: { color: C.text, fontSize: 20, fontWeight: "800", letterSpacing: -0.5, fontVariant: ["tabular-nums"] },
-  footer: {
-    minHeight: 44,
-    marginTop: 16,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: C.divider,
+  money: { color: C.text, fontSize: 13, fontWeight: "700", marginTop: 3, fontVariant: ["tabular-nums"] },
+  moneyPaid: { color: C.success },
+
+  // Several bookings on one car
+  carRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  carMeta: { marginTop: 6 },
+  toggle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    marginTop: 12,
+    backgroundColor: C.field,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  toggleOpen: { backgroundColor: C.lime },
+  seatList: { marginTop: 14 },
+  seatRow: {
+    minHeight: 60,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
+    gap: 12,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: C.divider,
   },
-  payment: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
-  paymentText: { color: C.muted, fontSize: 12, fontWeight: "600" },
-  paymentPaid: { color: C.success },
+  code: { color: C.text, fontSize: 14, fontWeight: "800", letterSpacing: 0.3, fontVariant: ["tabular-nums"] },
   payPill: {
     minHeight: 38,
     paddingLeft: 16,

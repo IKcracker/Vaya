@@ -98,7 +98,7 @@ const near = (actual: Date | string, expected: number, label: string) =>
   assert.ok(Math.abs(new Date(actual).getTime() - expected) < 2 * MINUTE, `${label}: ${new Date(actual).toISOString()}`);
 
 test("every migration applies to an empty database", () => {
-  assert.equal(migrations.at(-1), "0006_rank_supply_and_holds");
+  assert.equal(migrations.at(-1), "0007_route_stops");
 });
 
 test("nothing can be booked until an admin turns taxi seat sales on", async () => {
@@ -349,4 +349,182 @@ test("cash and boarding actions are written to the activity log", async () => {
   assert.equal(forLoad(await logged("Check-in undone")).length, 1);
   const row = await bookingRow(booking.id);
   assert.deepEqual([row.checked_in_at, row.payment_status], [null, "Paid"], "undoing a check-in does not undo the payment");
+});
+test("a taxi is found by any town it passes, at the fare to that town", async () => {
+  const route = await makeRoute({
+    seatCapacity: 15,
+    stops: [{ name: "Polokwane", fareCents: 30000 }, { name: "Tzaneen", fareCents: 38000 }, { name: "The Oaks", fareCents: null }],
+  });
+
+  // Searching for a town on the way finds the taxi, with the fare to get off there.
+  const [toOaks] = await R.searchRankDepartures({ to: "the oaks", date: tomorrow });
+  assert.equal(toOaks.rank.routeId, route.publicId);
+  assert.equal(toOaks.to, route.toCity, "the taxi still ends where the route ends");
+  assert.deepEqual(toOaks.rank.stop, { name: "The Oaks", fareCents: 45000, fare: "R450" }, "no fare of its own: the full fare");
+  const [toTzaneen] = await R.searchRankDepartures({ to: "Tzaneen", date: tomorrow });
+  assert.deepEqual(toTzaneen.rank.stop, { name: "Tzaneen", fareCents: 38000, fare: "R380" });
+  assert.deepEqual(toTzaneen.rank.stops.map((stop: any) => stop.name), ["Polokwane", "Tzaneen", "The Oaks"]);
+  // The last town is not a stop, and an unknown town finds nothing.
+  assert.equal((await search(route))[0].rank.stop, null);
+  assert.equal((await R.searchRankDepartures({ to: "Nowhere", date: tomorrow })).length, 0);
+
+  // Booking to a stop charges that stop's fare and records where the passenger gets off.
+  const passenger = rider();
+  const booking = await R.createRankBooking({
+    tripId: slotId(route, "0700"), seats: 2, paymentMethod: "Online", dropOff: "tzaneen", expectedFareCents: 38000, passenger,
+  });
+  assert.equal(booking.amountCents, 2 * 38000 + 2 * 1000);
+  assert.equal(booking.dropOff, "Tzaneen");
+  assert.equal((await bookingRow(booking.id)).drop_off_stop, "Tzaneen");
+  const [mine] = await P.getPassengerTripsByEmail(passenger.email);
+  assert.equal(mine.route, "Johannesburg \u2192 Tzaneen");
+  assert.equal(mine.rank.to, route.toCity);
+  const detail = await R.getMarshalLoad(MARSHAL, booking.trip.id);
+  assert.equal(detail.passengers[0].dropOff, "Tzaneen");
+
+  // The quoted fare must be the fare to that town, and the town must be on the route.
+  await assert.rejects(
+    R.createRankBooking({ tripId: slotId(route, "0700"), seats: 1, paymentMethod: "Online", dropOff: "Tzaneen", expectedFareCents: 45000, passenger: rider() }),
+    /TRIP_UNAVAILABLE/
+  );
+  await assert.rejects(
+    R.createRankBooking({ tripId: slotId(route, "0700"), seats: 1, paymentMethod: "Online", dropOff: "Durban", passenger: rider() }),
+    /TRIP_UNAVAILABLE/
+  );
+  // Naming the last town, or no town, is the whole route at the full fare.
+  const whole = await R.createRankBooking({ tripId: slotId(route, "0700"), seats: 1, paymentMethod: "Online", dropOff: route.toCity, passenger: rider() });
+  assert.equal(whole.amountCents, 45000 + 1000);
+  assert.equal((await bookingRow(whole.id)).drop_off_stop, null);
+});
+
+test("the ranks list shows where each rank's taxis go and pass", async () => {
+  const route = await makeRoute({ stops: [{ name: "Mokopane", fareCents: 25000 }] });
+  const idle = await makeRoute({ dailyTaxis: 0 });
+  const paused = await makeRoute();
+  await R.updateTaxiRoute(paused.id, { status: "Paused" });
+
+  const listed = (await R.getPublicRanks()).find((item: any) => item.id === rank.id);
+  assert.equal(listed.name, "Wanderers Taxi Rank");
+  assert.deepEqual(listed.coordinate, { latitude: -26.1975, longitude: 28.0457 });
+  const shown = listed.routes.find((item: any) => item.id === route.publicId);
+  assert.deepEqual(shown.stops, [{ name: "Mokopane", fareCents: 25000, fare: "R250" }]);
+  assert.equal(shown.bookable, true);
+  assert.equal(listed.routes.find((item: any) => item.id === idle.publicId).bookable, false, "no taxis published");
+  assert.equal(listed.routes.some((item: any) => item.id === paused.publicId), false, "a paused route is not listed");
+
+  // A search within one rank lists that rank's taxis only.
+  const fromRank = await P.searchPublicTrips({ rankId: rank.id, to: route.toCity, date: tomorrow });
+  assert.ok(fromRank.length > 0 && fromRank.every((trip: any) => trip.rank?.routeId === route.publicId));
+  assert.equal((await P.searchPublicTrips({ rankId: "00000000-0000-4000-8000-000000000000", date: tomorrow })).length, 0);
+});
+
+test("an unpaid seat on a ride that has left is released and can no longer be paid for", async () => {
+  const [{ id: driverId }] = (await client.query<any>(
+    "insert into drivers (initials, name, location, vehicle_make, vehicle_model, vehicle_year, status) values ('KM', 'Kagiso Molefe', 'Johannesburg', 'Toyota', 'Corolla', 2021, 'Approved') returning id"
+  )).rows;
+  const ride = async (publicId: string, hoursFromNow: number, status: string) =>
+    (await client.query<any>(
+      "insert into trips (public_id, from_city, to_city, driver_id, driver_name, departure_at, seat_capacity, seats_booked, fare_cents, status) values ($1, 'Johannesburg', 'Durban', $2, 'Kagiso Molefe', now() + $3::int * interval '1 hour', 4, 2, 38000, $4) returning id",
+      [publicId, driverId, hoursFromNow, status]
+    )).rows[0].id as string;
+  const passenger = rider();
+  const [{ id: passengerId }] = (await client.query<any>(
+    "insert into passengers (name, email, city) values ($1, $2, $3) returning id", [passenger.name, passenger.email, passenger.city]
+  )).rows;
+  const seat = (publicId: string, tripId: string, paid: boolean) =>
+    client.query(
+      "insert into bookings (public_id, trip_id, passenger_id, seats, amount_cents, payment_status, status) values ($1, $2, $3, 1, 38000, $4, $5)",
+      [publicId, tripId, passengerId, paid ? "Paid" : "Pending", paid ? "Confirmed" : "Awaiting payment"]
+    );
+
+  // A ride that left two hours ago and one that leaves tomorrow, each with a paid and an unpaid seat.
+  const left = await ride("VY-LEFT0001", -2, "Boarding");
+  const coming = await ride("VY-NEXT0001", 24, "Scheduled");
+  await seat("BK-LEFTPAID", left, true);
+  await seat("BK-LEFTOWES", left, false);
+  await seat("BK-NEXTOWES", coming, false);
+
+  // Even before anything is swept, the server refuses to start a payment for the ride that left.
+  await assert.rejects(
+    P.createPendingMobilePayment({ bookingDatabaseId: (await bookingRow("BK-LEFTOWES")).id, reference: "PAY-GONE0001", amountCents: 38000 }),
+    /BOOKING_CLOSED/
+  );
+
+  await R.runTripHousekeeping();
+  const owes = await bookingRow("BK-LEFTOWES");
+  assert.deepEqual([owes.status, owes.closed_reason], ["Cancelled", "Expired"]);
+  assert.equal((await loadRow("VY-LEFT0001")).seats_booked, 1, "the unpaid seat went back");
+  assert.equal((await bookingRow("BK-LEFTPAID")).status, "Confirmed", "a paid seat is untouched while the ride is under way");
+  assert.equal((await bookingRow("BK-NEXTOWES")).status, "Awaiting payment", "a ride still to come can be paid for");
+  await P.createPendingMobilePayment({ bookingDatabaseId: (await bookingRow("BK-NEXTOWES")).id, reference: "PAY-NEXT0001", amountCents: 38000 });
+  assert.equal((await loadRow("VY-LEFT0001")).status, "Boarding", "the ride is not closed two hours in");
+});
+
+test("a trip nobody ended is closed long after its leaving time", async () => {
+  const [{ id: driverId }] = (await client.query<any>(
+    "insert into drivers (initials, name, location, vehicle_make, vehicle_model, vehicle_year, status) values ('TM', 'Thabo Mokoena', 'Pretoria', 'Toyota', 'Quantum', 2020, 'Approved') returning id"
+  )).rows;
+  const [{ id: old }] = (await client.query<any>(
+    "insert into trips (public_id, from_city, to_city, driver_id, driver_name, departure_at, seat_capacity, seats_booked, fare_cents, status) values ('VY-OLD00001', 'Pretoria', 'Polokwane', $1, 'Thabo Mokoena', now() - interval '3 days', 4, 2, 30000, 'On schedule') returning id",
+    [driverId]
+  )).rows;
+  const passenger = rider();
+  const [{ id: passengerId }] = (await client.query<any>(
+    "insert into passengers (name, email, city) values ($1, $2, $3) returning id", [passenger.name, passenger.email, passenger.city]
+  )).rows;
+  await client.query("insert into bookings (public_id, trip_id, passenger_id, seats, amount_cents, payment_status, status) values ('BK-OLDPAID1', $1, $2, 1, 30000, 'Paid', 'Confirmed'), ('BK-OLDOWES1', $1, $2, 1, 30000, 'Pending', 'Awaiting payment')", [old, passengerId]);
+
+  // A taxi from three days ago that the rank never sent off, with a paid seat.
+  const route = await makeRoute();
+  const booking = await book(route, "0700", { method: "Online" });
+  await markPaid(booking.id);
+  await client.query("update trips set departure_at = now() - interval '3 days', slot_at = now() - interval '3 days' where public_id = $1", [booking.trip.id]);
+
+  // Listing a passenger's trips does the housekeeping first.
+  const mine = await P.getPassengerTripsByEmail(passenger.email);
+  const byId = new Map(mine.map((trip: any) => [trip.id, trip]));
+  assert.deepEqual([byId.get("BK-OLDPAID1").bookingStatus, byId.get("BK-OLDPAID1").tripStatus], ["Completed", "Completed"]);
+  assert.deepEqual([byId.get("BK-OLDOWES1").bookingStatus, byId.get("BK-OLDOWES1").closedReason], ["Cancelled", "Expired"]);
+  assert.equal((await loadRow(booking.trip.id)).status, "Completed");
+  assert.equal((await bookingRow(booking.id)).status, "Completed");
+  assert.ok((await logged("Trip closed automatically: nobody ended it")).length >= 2);
+  // Nothing is left to do on a second pass.
+  assert.deepEqual(await R.runTripHousekeeping(), { expired: 0, released: 0, arrived: 0, closed: 0 });
+});
+
+test("the demo data can be added twice, used, and removed again", async () => {
+  const D = await import(pathToFileURL(path.join(WEB, "scripts/demo-ranks.mjs")).href);
+  const run = async (sqlText: string, values: unknown[] = []) => (await client.query<any>(sqlText, values)).rows;
+  const quiet = { log: () => {} };
+  const demoRoutes = async () => (await one("select count(*)::int as count from taxi_routes where public_id like 'RT-DEMO%'")).count;
+  const before = await R.getPublicRanks();
+
+  assert.deepEqual(await D.seedDemoRanks(run, { ...quiet, marshal: " Tester@Example.test ", sales: true }), { associations: 5, ranks: 5, routes: 11 });
+  await D.seedDemoRanks(run, quiet);
+  assert.equal(await demoRoutes(), 11, "a second run adds nothing");
+  const ranks = await R.getPublicRanks();
+  assert.equal(ranks.length, before.length + 5);
+  const bosman = ranks.find((item: any) => item.name === "Bosman Taxi Rank");
+  const toPhalaborwa = bosman.routes.find((item: any) => item.to === "Phalaborwa");
+  assert.deepEqual(toPhalaborwa.stops.map((stop: any) => stop.name), ["Polokwane", "Tzaneen", "The Oaks"]);
+  assert.equal(toPhalaborwa.bookable, true);
+  const staff = await one("select r.name from rank_staff s join ranks r on r.id = s.rank_id where s.email = 'tester@example.test'");
+  assert.equal(staff.name, "Bosman Taxi Rank");
+
+  // Someone who lives in The Oaks finds the Pretoria to Phalaborwa taxi, at the fare to The Oaks.
+  const found = await P.searchPublicTrips({ from: "Pretoria", to: "The Oaks", date: tomorrow });
+  assert.ok(found.length > 0 && found.every((trip: any) => trip.to === "Phalaborwa"));
+  assert.deepEqual(found[0].rank.stop, { name: "The Oaks", fareCents: 44000, fare: "R440" });
+  const booking = await R.createRankBooking({
+    tripId: `RT-DEMO0001.${tomorrow.replaceAll("-", "")}.0700`, seats: 1, paymentMethod: "Online", dropOff: "The Oaks", passenger: rider(),
+  });
+  assert.equal(booking.amountCents, 44000 + 1000);
+
+  // A paid seat on a demo taxi stops the clean-up unless it is forced.
+  await markPaid(booking.id);
+  await assert.rejects(D.removeDemoRanks(run, quiet), /paid booking/);
+  assert.deepEqual(await D.removeDemoRanks(run, { ...quiet, force: true }), { associations: 5, loads: 1 });
+  assert.equal(await demoRoutes(), 0);
+  assert.equal((await R.getPublicRanks()).length, before.length, "only the demo data went");
+  assert.deepEqual(await D.removeDemoRanks(run, quiet), { associations: 0, loads: 0 });
 });

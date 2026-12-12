@@ -70,6 +70,11 @@ export const taxiRoutes = pgTable("taxi_routes", {
    * than this; 0 means none has been published, so nothing can be booked.
    */
   dailyTaxis: integer("daily_taxis").notNull().default(0),
+  /**
+   * Towns the taxi passes on the way, in order, where passengers can get off. A stop without its
+   * own fare costs the full route fare.
+   */
+  stops: jsonb("stops").$type<{ name: string; fareCents: number | null }[]>().notNull().default([]),
   status: varchar("status", { length: 40 }).notNull().default("Active"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -248,6 +253,8 @@ export const bookings = pgTable("bookings", {
   closedReason: varchar("closed_reason", { length: 40 }),
   /** Set when the seat was moved to another taxi because the first one left early. */
   movedAt: timestamp("moved_at", { withTimezone: true }),
+  /** Taxi seats: the town on the way where this passenger gets off; null for the route's last town. */
+  dropOffStop: varchar("drop_off_stop", { length: 120 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

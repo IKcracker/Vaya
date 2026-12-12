@@ -26,7 +26,7 @@ import {
   verifyPassengerPayment,
 } from "@/lib/auth";
 import { formatRand } from "@/lib/money";
-import { canReleaseReservation } from "@/lib/trip-state";
+import { canReleaseReservation, isPaymentClosed } from "@/lib/trip-state";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 type Notice = { tone: "info" | "danger"; title: string; text: string };
@@ -328,7 +328,17 @@ export default function PaymentScreen() {
   const perSeat = formatRand(Math.round(booking.amountCents / Math.max(1, booking.seats)));
   const seatsLabel = `${booking.seats} ${booking.seats === 1 ? "seat" : "seats"}`;
 
-  if (booking.status === "Cancelled" || (booking.status === "Completed" && !paid)) {
+  // The trip has left, or the time to pay ran out: the server refuses the payment, so it is not offered.
+  const lapsed = isPaymentClosed({
+    bookingStatus: booking.status,
+    paymentStatus: booking.paymentStatus,
+    tripStatus: booking.trip.status,
+    departureAt: booking.trip.departureAt,
+    holdExpiresAt: booking.holdExpiresAt,
+    rank: booking.rank,
+  }, now);
+
+  if (booking.status === "Cancelled" || (booking.status === "Completed" && !paid) || lapsed) {
     const cancelled = booking.status === "Cancelled";
     return (
       <SafeAreaView style={styles.safe}>
@@ -337,13 +347,17 @@ export default function PaymentScreen() {
             <View style={[styles.stateIcon, styles.stateIconMuted]}>
               <AppIcon name="ticket" color={C.muted} size={24} />
             </View>
-            <Text style={styles.stateTitle}>{cancelled ? "Booking cancelled" : "This trip has ended"}</Text>
+            <Text style={styles.stateTitle}>
+              {cancelled ? "Booking cancelled" : booking.status === "Completed" ? "This trip has ended" : "This booking has closed"}
+            </Text>
             <Text style={styles.stateText}>
               {paid
                 ? "This trip was cancelled after you paid. Contact Vaya support and we'll help with your refund."
                 : cancelled
                   ? `Your seats on ${booking.trip.route} were released. You weren't charged.`
-                  : "This reservation closed before it was paid, so it can no longer be paid."}
+                  : booking.status === "Completed"
+                    ? "This reservation closed before it was paid, so it can no longer be paid."
+                    : `Your seats on ${booking.trip.route} were not paid for in time, so there is nothing to pay. You weren't charged.`}
             </Text>
             {paid ? (
               <Button label="Contact support" arrow onPress={() => router.push("/help-support")} style={styles.stateButton} />

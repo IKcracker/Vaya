@@ -34,6 +34,10 @@ export type RankDeparture = {
   address: string;
   coordinate: { latitude: number; longitude: number } | null;
   dropOff: string;
+  /** Towns the taxi passes where passengers can get off, in order, with the fare to each. */
+  stops?: RouteStop[];
+  /** Set when the search was for a town on the way: where the passenger gets off and what it costs. */
+  stop?: RouteStop | null;
   /** Which taxi of the time slot this is; null until the first seat is booked. */
   loadNumber: number | null;
   slotAt: string;
@@ -52,6 +56,43 @@ export type RankDeparture = {
   cashMaxSeats?: number;
 };
 
+
+/** A town a taxi passes where passengers can get off, with the fare per seat to it. */
+export type RouteStop = { name: string; fareCents: number; fare: string };
+
+/** A taxi rank passengers can travel from, with where its taxis go. */
+export type TaxiRank = {
+  id: string;
+  name: string;
+  city: string;
+  address: string;
+  association: string;
+  coordinate: { latitude: number; longitude: number } | null;
+  routes: TaxiRankRoute[];
+};
+
+/** One route from a rank: the last town, the towns on the way, the fare and the rank's hours. */
+export type TaxiRankRoute = {
+  id: string;
+  from: string;
+  to: string;
+  dropOff: string;
+  stops: RouteStop[];
+  fareCents: number;
+  fare: string;
+  firstDeparture: string;
+  lastDeparture: string;
+  durationMinutes: number;
+  /** Seats on this route can be booked in the app. */
+  bookable: boolean;
+};
+
+/** The stop of a taxi with this name, or null for its last town or an unknown name. */
+export function findStop(rank: RankDeparture | null | undefined, name: string | null | undefined) {
+  const wanted = name?.trim().toLowerCase();
+  if (!rank?.stops || !wanted) return null;
+  return rank.stops.find((stop) => stop.name.trim().toLowerCase() === wanted) ?? null;
+}
 
 export type RouteCoordinate = {
   latitude: number;
@@ -204,6 +245,8 @@ export async function searchTrips(input: {
   to: string;
   date?: string;
   passengers: number;
+  /** Only taxis leaving from this rank. */
+  rank?: string;
 }) {
   const params = new URLSearchParams({
     from: input.from,
@@ -214,10 +257,18 @@ export async function searchTrips(input: {
   if (input.date) {
     params.set('date', input.date);
   }
+  if (input.rank) {
+    params.set('rank', input.rank);
+  }
 
   return request<{ trips: PublicTrip[] }>(
     `/api/public/trips?${params.toString()}`
   );
+}
+
+/** Every taxi rank passengers can travel from, with its routes and the towns they pass. */
+export async function getRanks() {
+  return request<{ ranks: TaxiRank[] }>('/api/public/ranks');
 }
 
 

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import { getDb } from "./index";
 import { withDbTransaction } from "./transaction";
 import {
@@ -58,6 +58,12 @@ export const CASH_MAX_SEATS = 4;
 export const CASH_MAX_OPEN_RESERVATIONS = 2;
 
 export type PaymentMethod = "Online" | "Cash";
+
+/** A town a route passes where passengers can get off. Without its own fare it costs the full fare. */
+export type RouteStop = { name: string; fareCents: number | null };
+
+/** A trip nobody ended is closed this long after its leaving time. */
+const ABANDONED_AFTER_HOURS = 12;
 
 export type MarshalAction =
   | { type: "assign"; registration: string; driverName: string }
@@ -143,6 +149,7 @@ const routeSelection = {
   fillMinutes: taxiRoutes.fillMinutes,
   durationMinutes: taxiRoutes.durationMinutes,
   dailyTaxis: taxiRoutes.dailyTaxis,
+  stops: taxiRoutes.stops,
   status: taxiRoutes.status,
   associationName: associations.name,
   associationStatus: associations.status,
@@ -170,6 +177,7 @@ type RouteRow = {
   fillMinutes: number;
   durationMinutes: number;
   dailyTaxis: number;
+  stops: RouteStop[];
   status: string;
   associationName: string;
   associationStatus: string;
@@ -218,6 +226,19 @@ function canOpenSlot(route: Pick<RouteRow, "firstDeparture" | "lastDeparture" | 
   return slotsFor(route, date).some((slot) => slot.getTime() === slotAt.getTime());
 }
 
+/** A stop as passengers see it: its own fare, or the taxi's full fare when it has none. */
+function stopShape(stop: RouteStop, fullFareCents: number) {
+  const fareCents = stop.fareCents ?? fullFareCents;
+  return { name: stop.name, fareCents, fare: money(fareCents) };
+}
+
+/** The stop of a route with this name, or null for the route's last town or an unknown name. */
+function findStop(route: { toCity: string; stops: RouteStop[] }, name: string | undefined) {
+  const wanted = name?.trim().toLowerCase();
+  if (!wanted || wanted === route.toCity.trim().toLowerCase()) return null;
+  return route.stops.find((stop) => stop.name.trim().toLowerCase() === wanted) ?? null;
+}
+
 /** The trip shape the app already understands, with the rank details that make it a taxi load. */
 function loadShape(
   route: RouteRow,
@@ -236,7 +257,9 @@ function loadShape(
     vehicleColor: string | null;
     departedAt: Date | null;
   },
-  now: Date
+  now: Date,
+  /** The town on the way this taxi was searched for, if any. */
+  stop: RouteStop | null = null
 ) {
   const waiting = WAITING_LOAD_STATUSES.includes(load.status) && !load.departedAt;
   return {
@@ -272,6 +295,10 @@ function loadShape(
           ? { latitude: route.rankLatitude, longitude: route.rankLongitude }
           : null,
       dropOff: route.dropOff,
+      /** Towns the taxi passes where passengers can get off, in order, with the fare to each. */
+      stops: route.stops.map((item) => stopShape(item, load.fareCents)),
+      /** Set when the search was for a town on the way: where the passenger gets off and what it costs. */
+      stop: stop ? stopShape(stop, load.fareCents) : null,
       loadNumber: load.loadNumber,
       slotAt: load.slotAt.toISOString(),
       bookingFeeCents: route.bookingFeeCents,
@@ -291,7 +318,7 @@ function loadShape(
   };
 }
 
-function virtualLoadShape(route: RouteRow, slotAt: Date, now: Date) {
+function virtualLoadShape(route: RouteRow, slotAt: Date, now: Date, stop: RouteStop | null = null) {
   return loadShape(
     route,
     {
@@ -309,12 +336,13 @@ function virtualLoadShape(route: RouteRow, slotAt: Date, now: Date) {
       vehicleColor: null,
       departedAt: null,
     },
-    now
+    now,
+    stop
   );
 }
 
-function realLoadShape(route: RouteRow, load: LoadRow, now: Date) {
-  return loadShape(route, { ...load, slotAt: load.slotAt ?? load.departureAt }, now);
+function realLoadShape(route: RouteRow, load: LoadRow, now: Date, stop: RouteStop | null = null) {
+  return loadShape(route, { ...load, slotAt: load.slotAt ?? load.departureAt }, now, stop);
 }
 
 function routesQuery() {
@@ -328,8 +356,18 @@ function routesQuery() {
 /**
  * Taxi departures passengers can book: for each route and day, the taxi loading for each slot (or
  * a fresh one for a slot nobody has booked yet). Without a date, the next few from now.
+ *
+ * `to` finds routes that end in that town and routes that pass it: a taxi from Pretoria to
+ * Phalaborwa is also a taxi to The Oaks when The Oaks is one of its stops.
  */
-export async function searchRankDepartures(input: { from?: string; to?: string; date?: string; passengers?: number }) {
+export async function searchRankDepartures(input: {
+  from?: string;
+  to?: string;
+  date?: string;
+  passengers?: number;
+  /** Only taxis leaving from this rank. */
+  rankId?: string;
+}) {
   const db = getDb();
   const now = new Date();
   const seats = Math.max(1, Math.min(8, input.passengers ?? 1));
@@ -347,7 +385,15 @@ export async function searchRankDepartures(input: { from?: string; to?: string; 
       eq(associations.status, "Active"),
       eq(ranks.status, "Active"),
       ...(input.from?.trim() ? [ilike(taxiRoutes.fromCity, input.from.trim())] : []),
-      ...(input.to?.trim() ? [ilike(taxiRoutes.toCity, input.to.trim())] : [])
+      ...(input.to?.trim()
+        ? [
+            or(
+              ilike(taxiRoutes.toCity, input.to.trim()),
+              sql`exists (select 1 from jsonb_array_elements(${taxiRoutes.stops}) as item where lower(item->>'name') = lower(${input.to.trim()}))`
+            ),
+          ]
+        : []),
+      ...(input.rankId ? [eq(taxiRoutes.rankId, input.rankId)] : [])
     )
   );
   if (!routes.length) return [];
@@ -374,6 +420,7 @@ export async function searchRankDepartures(input: { from?: string; to?: string; 
   const supply = await supplyFor(db, routes, dates);
   const departures: ReturnType<typeof loadShape>[] = [];
   for (const route of routes) {
+    const stop = findStop(route, input.to);
     const offered: ReturnType<typeof loadShape>[] = [];
     for (const date of dates) {
       const day = supply.get(supplyKey(route.id, date));
@@ -384,10 +431,10 @@ export async function searchRankDepartures(input: { from?: string; to?: string; 
         const open = inSlot.find(
           (load) => OPEN_LOAD_STATUSES.includes(load.status) && load.seatCapacity - load.seatsBooked >= seats
         );
-        if (open) offered.push(realLoadShape(route, open, now));
+        if (open) offered.push(realLoadShape(route, open, now, stop));
         // A time nobody has booked is only offered while the rank still has a taxi for it.
         else if (day.used < day.limit && slot.getTime() > now.getTime() && seats <= route.seatCapacity) {
-          offered.push(virtualLoadShape(route, slot, now));
+          offered.push(virtualLoadShape(route, slot, now, stop));
         }
       }
     }
@@ -458,6 +505,8 @@ export async function createRankBooking(input: {
   seats: number;
   paymentMethod: PaymentMethod;
   expectedFareCents?: number;
+  /** The town on the way where the passenger gets off; empty for the route's last town. */
+  dropOff?: string;
   passenger: { name: string; email: string; city: string };
 }) {
   const seats = Math.max(1, Math.min(8, input.seats));
@@ -571,7 +620,14 @@ export async function createRankBooking(input: {
         .returning();
     }
 
-    if (input.expectedFareCents !== undefined && input.expectedFareCents !== load.fareCents) {
+    // Getting off on the way: it must be one of the route's stops, and it has its own fare.
+    const wanted = input.dropOff?.trim() ?? "";
+    const stop = findStop(route, wanted);
+    if (wanted && !stop && wanted.toLowerCase() !== route.toCity.trim().toLowerCase()) {
+      throw new Error("TRIP_UNAVAILABLE");
+    }
+    const fareCents = stop?.fareCents ?? load.fareCents;
+    if (input.expectedFareCents !== undefined && input.expectedFareCents !== fareCents) {
       throw new Error("TRIP_UNAVAILABLE");
     }
 
@@ -591,8 +647,9 @@ export async function createRankBooking(input: {
         tripId: load.id,
         passengerId: passenger.id,
         seats,
-        amountCents: load.fareCents * seats + bookingFeeCents,
+        amountCents: fareCents * seats + bookingFeeCents,
         bookingFeeCents,
+        dropOffStop: stop?.name ?? null,
         paymentMethod: input.paymentMethod,
         paymentStatus: online ? "Pending" : "Pay at rank",
         status: online ? "Awaiting payment" : "Reserved",
@@ -630,9 +687,10 @@ export async function createRankBooking(input: {
       amount: money(booking.amountCents),
       bookingFeeCents: booking.bookingFeeCents,
       holdExpiresAt: holdExpiresAt.toISOString(),
+      dropOff: stop?.name ?? null,
       trip: {
         id: load.publicId,
-        route: `${route.fromCity} → ${route.toCity}`,
+        route: `${route.fromCity} → ${stop?.name ?? route.toCity}`,
         departureAt: load.departureAt.toISOString(),
       },
       passenger: { id: passenger.id, name: passenger.name, email: passenger.email },
@@ -805,6 +863,164 @@ export async function completeArrivedLoads() {
   return ids.length;
 }
 
+/**
+ * Releases unpaid seats on trips whose leaving time has passed: nobody can pay for a ride that is
+ * gone. Covers private rides, and taxi seats booked before seats had a hold deadline (seats with
+ * a deadline are released by `expireDueHolds`).
+ */
+export async function releaseUnpaidAfterDeparture(max = 200) {
+  const overdue = and(
+    inArray(bookings.status, ["Awaiting payment", "Reserved"]),
+    ne(bookings.paymentStatus, "Paid"),
+    isNull(bookings.checkedInAt),
+    isNull(bookings.holdExpiresAt)
+  );
+  const due = await getDb()
+    .select({ tripId: bookings.tripId })
+    .from(bookings)
+    .innerJoin(trips, eq(bookings.tripId, trips.id))
+    .where(and(overdue, sql`${trips.departureAt} <= now()`))
+    .limit(max);
+  if (!due.length) return 0;
+
+  let released = 0;
+  for (const tripId of new Set(due.map((row) => row.tripId))) {
+    released += await withDbTransaction(async (tx) => {
+      const now = new Date();
+      const [trip] = await tx.select().from(trips).where(eq(trips.id, tripId)).for("update");
+      if (!trip || trip.departureAt.getTime() > now.getTime()) return 0;
+      const rows = await tx.select().from(bookings).where(and(eq(bookings.tripId, tripId), overdue)).for("update");
+      if (!rows.length) return 0;
+
+      const seats = rows.reduce((sum, row) => sum + row.seats, 0);
+      await tx.update(bookings)
+        .set({ status: "Cancelled", closedReason: "Expired", updatedAt: now })
+        .where(inArray(bookings.id, rows.map((row) => row.id)));
+      await tx.update(trips)
+        .set({ seatsBooked: Math.max(trip.walkUpSeats, trip.seatsBooked - seats), updatedAt: now })
+        .where(eq(trips.id, trip.id));
+      await tx.insert(activityLogs).values(
+        rows.map((row) => ({
+          eventType: "booking_expired",
+          title: "Unpaid seat released: the trip's leaving time passed",
+          detail: `${row.publicId} · ${trip.fromCity} → ${trip.toCity}`,
+          metadata: { bookingId: row.id, booking: row.publicId, tripId: trip.id, publicId: trip.publicId, seats: row.seats },
+        }))
+      );
+      return rows.length;
+    });
+  }
+  return released;
+}
+
+/**
+ * Closes trips that nobody ended: a ride the driver never completed, or a taxi the rank never
+ * sent off in the app, long after its leaving time. They move to past trips. Paid seats are
+ * closed as travelled; a passenger who did not travel contacts support. Unpaid seats were
+ * already released.
+ */
+export async function closeAbandonedTrips(max = 50) {
+  const stale = await getDb()
+    .select({ id: trips.id })
+    .from(trips)
+    .where(
+      and(
+        inArray(trips.status, WAITING_LOAD_STATUSES),
+        isNull(trips.departedAt),
+        sql`${trips.departureAt} + ${ABANDONED_AFTER_HOURS} * interval '1 hour' < now()`
+      )
+    )
+    .limit(max);
+  if (!stale.length) return 0;
+
+  const ids = stale.map((trip) => trip.id);
+  return withDbTransaction(async (tx) => {
+    const now = new Date();
+    const closed = await tx.update(trips).set({ status: "Completed", updatedAt: now })
+      .where(and(inArray(trips.id, ids), inArray(trips.status, WAITING_LOAD_STATUSES), isNull(trips.departedAt)))
+      .returning({ id: trips.id, publicId: trips.publicId, fromCity: trips.fromCity, toCity: trips.toCity });
+    if (!closed.length) return 0;
+    await tx.update(bookings).set({ status: "Completed", updatedAt: now })
+      .where(and(inArray(bookings.tripId, closed.map((trip) => trip.id)), notInArray(bookings.status, CLOSED_BOOKING_STATUSES)));
+    await tx.insert(activityLogs).values(
+      closed.map((trip) => ({
+        eventType: "trip_auto_closed",
+        title: "Trip closed automatically: nobody ended it",
+        detail: `${trip.publicId} · ${trip.fromCity} → ${trip.toCity}`,
+        metadata: { tripId: trip.id, publicId: trip.publicId, afterHours: ABANDONED_AFTER_HOURS },
+      }))
+    );
+    return closed.length;
+  });
+}
+
+/**
+ * Everything that keeps trips and seats truthful as time passes. Safe to call often: each step
+ * does nothing when there is nothing to do. Unpaid seats are released before trips are closed,
+ * so a seat nobody paid for never ends up as a completed journey.
+ */
+export async function runTripHousekeeping(max = 100) {
+  const expired = await expireDueHolds(max);
+  const released = await releaseUnpaidAfterDeparture();
+  const arrived = await completeArrivedLoads();
+  const closed = await closeAbandonedTrips();
+  return { expired, released, arrived, closed };
+}
+
+/**
+ * The ranks passengers can travel from, with where each one goes: the last town of every route,
+ * the towns it passes, the fare and the rank's hours. Only what is active is listed.
+ */
+export async function getPublicRanks() {
+  const db = getDb();
+  const [rankRows, routeRows, open] = await Promise.all([
+    db
+      .select({
+        id: ranks.id,
+        name: ranks.name,
+        city: ranks.city,
+        address: ranks.address,
+        latitude: ranks.latitude,
+        longitude: ranks.longitude,
+        association: associations.name,
+      })
+      .from(ranks)
+      .innerJoin(associations, eq(ranks.associationId, associations.id))
+      .where(and(eq(ranks.status, "Active"), eq(associations.status, "Active")))
+      .orderBy(asc(ranks.city), asc(ranks.name)),
+    db.select().from(taxiRoutes).where(eq(taxiRoutes.status, "Active")).orderBy(asc(taxiRoutes.toCity)),
+    rankSalesOpen(),
+  ]);
+
+  return rankRows
+    .map((rank) => ({
+      id: rank.id,
+      name: rank.name,
+      city: rank.city,
+      address: rank.address,
+      association: rank.association,
+      coordinate:
+        rank.latitude !== null && rank.longitude !== null ? { latitude: rank.latitude, longitude: rank.longitude } : null,
+      routes: routeRows
+        .filter((route) => route.rankId === rank.id)
+        .map((route) => ({
+          id: route.publicId,
+          from: route.fromCity,
+          to: route.toCity,
+          dropOff: route.dropOff,
+          stops: route.stops.map((stop) => stopShape(stop, route.fareCents)),
+          fareCents: route.fareCents,
+          fare: money(route.fareCents),
+          firstDeparture: route.firstDeparture,
+          lastDeparture: route.lastDeparture,
+          durationMinutes: route.durationMinutes,
+          /** Seats can be booked in the app: sales are on and the rank has published taxis for the route. */
+          bookable: open && route.dailyTaxis > 0,
+        })),
+    }))
+    .filter((rank) => rank.routes.length > 0);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Queue marshals
 // ---------------------------------------------------------------------------------------------
@@ -899,8 +1115,7 @@ async function bookingStats(loadIds: string[]) {
 export async function getMarshalDashboard(email: string, date?: string) {
   const staff = await staffByEmail(email);
   if (!staff) return null;
-  await completeArrivedLoads();
-  await expireDueHolds();
+  await runTripHousekeeping();
 
   const db = getDb();
   const now = new Date();
@@ -1007,6 +1222,7 @@ export async function getMarshalLoad(email: string, loadPublicId: string) {
       holdExpiresAt: bookings.holdExpiresAt,
       promisedAt: bookings.promisedAt,
       movedAt: bookings.movedAt,
+      dropOffStop: bookings.dropOffStop,
     })
     .from(bookings)
     .innerJoin(passengers, eq(bookings.passengerId, passengers.id))
@@ -1052,6 +1268,8 @@ export async function getMarshalLoad(email: string, loadPublicId: string) {
         dueAt: dueAt.toISOString(),
         late: !row.checkedInAt && now.getTime() >= dueAt.getTime(),
         moved: Boolean(row.movedAt),
+        /** The town on the way where this passenger gets off; null for the last town. */
+        dropOff: row.dropOffStop ?? null,
       };
     }),
   };
@@ -1506,6 +1724,7 @@ export async function getRankDirectory() {
         fillMinutes: route.fillMinutes,
         durationMinutes: route.durationMinutes,
         dailyTaxis: route.dailyTaxis,
+        stops: route.stops.map((stop) => ({ ...stopShape(stop, route.fareCents), ownFare: stop.fareCents !== null })),
         /** Coming dates that differ from the normal day. */
         serviceDays: serviceDays
           .filter((day) => day.routeId === route.id)
@@ -1601,6 +1820,7 @@ export type RouteInput = {
   fillMinutes: number;
   durationMinutes: number;
   dailyTaxis: number;
+  stops: RouteStop[];
 };
 
 export async function createTaxiRoute(input: RouteInput) {
@@ -1630,6 +1850,7 @@ export async function createTaxiRoute(input: RouteInput) {
       fillMinutes: input.fillMinutes,
       durationMinutes: input.durationMinutes,
       dailyTaxis: input.dailyTaxis,
+      stops: input.stops,
     })
     .returning();
   await logAdmin("Taxi route added", `${route.fromCity} → ${route.toCity} · ${money(route.fareCents)}`, {

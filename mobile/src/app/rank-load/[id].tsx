@@ -585,7 +585,8 @@ function PassengerRow({
                   ? " · late"
                   : " · due " + formatTime(passenger.dueAt)
                 : "") +
-              (passenger.moved ? " · moved" : "")}
+              (passenger.moved ? " · moved" : "") +
+              (passenger.dropOff ? " · off at " + passenger.dropOff : "")}
           </Text>
         </View>
         {passenger.phone ? (

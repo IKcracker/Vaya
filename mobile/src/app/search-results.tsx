@@ -39,6 +39,33 @@ type SortBy = "time" | "price" | "seats" | "near";
 /** Which kind of trip to list when a route has both rank taxis and private rides. */
 type Kind = "all" | "taxi" | "ride";
 
+/** Where the passenger gets off: the searched town on the way, or the trip's last town. */
+function endTown(trip: PublicTrip) {
+  return trip.rank?.stop?.name ?? trip.to;
+}
+
+/** The fare per seat to where the passenger gets off. */
+function seatFare(trip: PublicTrip) {
+  return trip.rank?.stop?.fare ?? trip.fare;
+}
+
+function seatFareCents(trip: PublicTrip) {
+  return trip.rank?.stop?.fareCents ?? trip.fareCents;
+}
+
+/** What a taxi passes: where it carries on to after the passenger's stop, or its towns on the way. */
+function viaText(trip: PublicTrip) {
+  const rank = trip.rank;
+  if (!rank) return null;
+  if (rank.stop) return "Taxi goes on to " + trip.to;
+  return rank.stops?.length ? "via " + rank.stops.map((stop) => stop.name).join(" · ") : null;
+}
+
+function tripParams(trip: PublicTrip, passengers: number) {
+  const stop = trip.rank?.stop?.name;
+  return { id: trip.id, passengers: String(passengers), ...(stop ? { stop } : {}) };
+}
+
 /** Within this distance a ride's departure town counts as "near you". */
 const NEAR_KM = 25;
 
@@ -70,6 +97,43 @@ function byDeparture(a: PublicTrip, b: PublicTrip) {
   return new Date(a.departureAt).getTime() - new Date(b.departureAt).getTime();
 }
 
+/** One row of the results: a single trip, or every taxi time of one rank route on one day. */
+type ResultItem =
+  | { kind: "trip"; trip: PublicTrip }
+  | { kind: "route"; key: string; times: PublicTrip[] };
+
+/** Taxis of the same rank route on the same day share one card. Null for a private ride. */
+function routeDayKey(trip: PublicTrip) {
+  return trip.rank
+    ? trip.rank.routeId + "|" + new Date(trip.departureAt).toDateString()
+    : null;
+}
+
+/**
+ * Folds the taxi times of a route into one item, placed where its best-ranked time
+ * would have been, so the chosen sort order still holds between cards.
+ */
+function groupResults(trips: PublicTrip[]): ResultItem[] {
+  const groups = new Map<string, PublicTrip[]>();
+  for (const trip of trips) {
+    const key = routeDayKey(trip);
+    if (key) groups.set(key, [...(groups.get(key) ?? []), trip]);
+  }
+  const placed = new Set<string>();
+  const items: ResultItem[] = [];
+  for (const trip of trips) {
+    const key = routeDayKey(trip);
+    const times = key ? groups.get(key) : undefined;
+    if (!key || !times || times.length < 2) {
+      items.push({ kind: "trip", trip });
+    } else if (!placed.has(key)) {
+      placed.add(key);
+      items.push({ kind: "route", key, times: [...times].sort(byDeparture) });
+    }
+  }
+  return items;
+}
+
 export default function SearchResultsScreen() {
   const styles = useStyles();
   const { dark, color: C } = useDesign();
@@ -80,7 +144,10 @@ export default function SearchResultsScreen() {
     to?: string;
     date?: string;
     passengers?: string;
+    rank?: string;
   }>();
+  // Set when the passenger came from a rank's page: only that rank's taxis are listed.
+  const rankId = typeof params.rank === "string" ? params.rank : "";
   const from = typeof params.from === "string" ? params.from : "";
   const to = typeof params.to === "string" ? params.to : "";
   const date = typeof params.date === "string" ? params.date : "";
@@ -100,6 +167,8 @@ export default function SearchResultsScreen() {
   const [showMap, setShowMap] = useState(false);
   const [sortBy, setSortBy] = useState<SortBy>("time");
   const [kindChoice, setKindChoice] = useState<Kind>("all");
+  // Which route cards the person opened or closed by hand, by route and day.
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
   // Where the person is, when another screen has already located them (no prompt here).
   const here = useCurrentCity();
   const coords = here.coords;
@@ -126,7 +195,7 @@ export default function SearchResultsScreen() {
         setRouteMessage(null);
         let active = true;
 
-        searchTrips({ from, to, date, passengers })
+        searchTrips({ from, to, date, passengers, rank: rankId || undefined })
           .then((tripResponse) => {
             if (!active) return;
             setTrips(tripResponse.trips);
@@ -163,7 +232,7 @@ export default function SearchResultsScreen() {
         };
       },
       // eslint-disable-next-line react-hooks/exhaustive-deps -- Retry and refresh counters intentionally reload this request.
-      [date, from, passengers, to, retryVersion],
+      [date, from, passengers, to, rankId, retryVersion],
     ),
   );
 
@@ -175,7 +244,7 @@ export default function SearchResultsScreen() {
       kind === "all" ? true : kind === "taxi" ? Boolean(trip.rank) : !trip.rank,
     );
     if (sort === "price")
-      return copy.sort((a, b) => a.fareCents - b.fareCents);
+      return copy.sort((a, b) => seatFareCents(a) - seatFareCents(b));
     if (sort === "seats")
       return copy.sort((a, b) => b.availableSeats - a.availableSeats);
     if (sort === "near" && coords) {
@@ -191,6 +260,7 @@ export default function SearchResultsScreen() {
     }
     return copy.sort(byDeparture);
   }, [coords, kind, sort, trips]);
+  const items = useMemo(() => groupResults(sortedTrips), [sortedTrips]);
 
   const sortOptions: { value: SortBy; label: string }[] = [
     { value: "time", label: "Earliest" },
@@ -459,9 +529,44 @@ export default function SearchResultsScreen() {
               <Text style={styles.linkText}>Edit search</Text>
               <AppIcon name="arrow" size={17} color={C.primary} />
             </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.emptyAction,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => router.push("/ranks")}
+            >
+              <Text style={styles.linkText}>See all taxi ranks and where they go</Text>
+              <AppIcon name="arrow" size={17} color={C.primary} />
+            </Pressable>
           </Animated.View>
         ) : (
-          sortedTrips.map((trip, index) => {
+          items.map((item, index) => {
+            if (item.kind === "route") {
+              // A lone card has the screen to itself, so it starts open.
+              const open = opened[item.key] ?? items.length === 1;
+              return (
+                <TaxiRouteCard
+                  key={item.key}
+                  times={item.times}
+                  index={index}
+                  open={open}
+                  coords={coords}
+                  onToggle={() => {
+                    haptic.select();
+                    setOpened((value) => ({ ...value, [item.key]: !open }));
+                  }}
+                  onChoose={(trip) =>
+                    router.push({
+                      pathname: "/trip/[id]",
+                      params: tripParams(trip, passengers),
+                    })
+                  }
+                />
+              );
+            }
+            const trip = item.trip;
             const departure = formatDeparture(trip.departureAt);
             const image = trip.driver.profileImageUrl;
             const imageUrl = image
@@ -488,9 +593,9 @@ export default function SearchResultsScreen() {
                         ", " +
                         trip.from +
                         " to " +
-                        trip.to +
+                        endTown(trip) +
                         ", " +
-                        trip.fare +
+                        seatFare(trip) +
                         " per seat, " +
                         trip.seatsBooked +
                         " of " +
@@ -501,16 +606,16 @@ export default function SearchResultsScreen() {
                         ", " +
                         trip.from +
                         " to " +
-                        trip.to +
+                        endTown(trip) +
                         ", " +
-                        trip.fare +
+                        seatFare(trip) +
                         " per seat, with " +
                         trip.driver.name
                   }
                   onPress={() =>
                     router.push({
                       pathname: "/trip/[id]",
-                      params: { id: trip.id, passengers: String(passengers) },
+                      params: tripParams(trip, passengers),
                     })
                   }
                   style={styles.card}
@@ -533,7 +638,7 @@ export default function SearchResultsScreen() {
                     </View>
                     <View style={styles.priceWrap}>
                       <Text style={styles.price} numberOfLines={1}>
-                        {trip.fare}
+                        {seatFare(trip)}
                         <Text style={styles.perSeat}> / seat</Text>
                       </Text>
                       <View style={styles.badgeWrap}>
@@ -581,9 +686,16 @@ export default function SearchResultsScreen() {
                       <View style={styles.stopMarker}>
                         <RouteDot kind="destination" />
                       </View>
-                      <Text style={styles.city} numberOfLines={1}>
-                        {trip.to}
-                      </Text>
+                      <View style={styles.flex}>
+                        <Text style={styles.cityEnd} numberOfLines={1}>
+                          {endTown(trip)}
+                        </Text>
+                        {viaText(trip) ? (
+                          <Text style={styles.via} numberOfLines={1}>
+                            {viaText(trip)}
+                          </Text>
+                        ) : null}
+                      </View>
                     </View>
                   </View>
                   {rank ? (
@@ -647,6 +759,194 @@ export default function SearchResultsScreen() {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * Every taxi time of one rank route on one day, folded into a single card.
+ * The header shows the next taxi; opening it lists the times with the seats left on each.
+ */
+function TaxiRouteCard({
+  times,
+  index,
+  open,
+  coords,
+  onToggle,
+  onChoose,
+}: {
+  times: PublicTrip[];
+  index: number;
+  open: boolean;
+  coords: Parameters<typeof distanceToTown>[1];
+  onToggle: () => void;
+  onChoose: (trip: PublicTrip) => void;
+}) {
+  const styles = useStyles();
+  const { color: C } = useDesign();
+  const next = times.find((trip) => trip.rank?.loading) ?? times[0];
+  const rank = next.rank;
+  if (!rank) return null;
+  const nextAt = formatDeparture(next.departureAt);
+  const first = formatDeparture(times[0].departureAt).time;
+  const last = formatDeparture(times[times.length - 1].departureAt).time;
+  const km = distanceToTown(next.from, coords);
+  const near = km !== null && km <= NEAR_KM;
+  return (
+    <Animated.View entering={enter(3 + Math.min(index, 5))} style={styles.card}>
+      <PressableScale
+        scaleTo={0.98}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={
+          "Taxis from " +
+          rank.name +
+          ", " +
+          next.from +
+          " to " +
+          endTown(next) +
+          ", " +
+          seatFare(next) +
+          " per seat, " +
+          times.length +
+          " times from " +
+          first +
+          " to " +
+          last +
+          ". " +
+          (open ? "Hide the times" : "Show the times")
+        }
+        onPress={onToggle}
+      >
+        <View style={styles.cardTop}>
+          <View style={styles.flex}>
+            <Odometer
+              value={nextAt.time}
+              height={32}
+              style={styles.time}
+              delay={260 + Math.min(index, 5) * 90}
+              stagger={30}
+            />
+            <Text style={styles.departureDay}>
+              {nextAt.day + (rank.loading ? " · loading now" : " · next taxi")}
+            </Text>
+          </View>
+          <View style={styles.priceWrap}>
+            <Text style={styles.price} numberOfLines={1}>
+              {seatFare(next)}
+              <Text style={styles.perSeat}> / seat</Text>
+            </Text>
+            <View style={styles.badgeWrap}>
+              <Badge
+                tone={rank.loading ? "ink" : "lime"}
+                label={times.length + " times"}
+              />
+            </View>
+          </View>
+        </View>
+        <View style={styles.route}>
+          <View style={styles.stop}>
+            <View style={styles.stopMarker}>
+              <RouteDot kind="origin" />
+            </View>
+            <Text style={styles.city} numberOfLines={1}>
+              {next.from}
+            </Text>
+            {km !== null ? (
+              <View style={[styles.distance, near && styles.distanceNear]}>
+                <AppIcon name="locate" size={11} color={near ? C.primaryDark : C.muted} />
+                <Text
+                  style={[styles.distanceText, near && styles.distanceTextNear]}
+                  numberOfLines={1}
+                >
+                  {near ? "Near you" : Math.round(km) + " km from you"}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.stopMarker}>
+            <RouteLine height={14} />
+          </View>
+          <View style={styles.stop}>
+            <View style={styles.stopMarker}>
+              <RouteDot kind="destination" />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.cityEnd} numberOfLines={1}>
+                {endTown(next)}
+              </Text>
+              {viaText(next) ? (
+                <Text style={styles.via} numberOfLines={1}>
+                  {viaText(next)}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        </View>
+        <View style={styles.driverRow}>
+          <View style={styles.avatar}>
+            <AppIcon name="taxi" size={20} color={C.primaryDark} />
+          </View>
+          <View style={styles.flex}>
+            <Text numberOfLines={1} style={styles.name}>
+              {rank.name}
+            </Text>
+            <Text style={styles.routeSpan} numberOfLines={1}>
+              <Text style={styles.fillCount}>{first + " to " + last}</Text>
+              {" · leaves when full"}
+            </Text>
+          </View>
+          <View style={[styles.cardArrow, open && styles.cardArrowOpen]}>
+            <View style={{ transform: [{ rotate: open ? "-90deg" : "90deg" }] }}>
+              <AppIcon name="chevron" size={20} color={open ? C.onLime : C.text} />
+            </View>
+          </View>
+        </View>
+      </PressableScale>
+      {open ? (
+        <Animated.View entering={enter(0)} style={styles.times}>
+          <Text style={styles.timesTitle}>Choose a time</Text>
+          <View style={styles.timeGrid}>
+            {times.map((trip) => {
+              const at = formatDeparture(trip.departureAt).time;
+              const loading = Boolean(trip.rank?.loading);
+              const filled = trip.seatCapacity
+                ? Math.min(1, trip.seatsBooked / trip.seatCapacity)
+                : 0;
+              return (
+                <PressableScale
+                  key={trip.id}
+                  scaleTo={0.96}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    "Taxi, leaves when full, about " +
+                    at +
+                    (loading ? ", loading now" : "") +
+                    ", " +
+                    trip.availableSeats +
+                    (trip.availableSeats === 1 ? " seat left" : " seats left")
+                  }
+                  style={[styles.timeTile, loading && styles.timeTileLoading]}
+                  onPress={() => onChoose(trip)}
+                >
+                  <Text style={styles.tileTime}>{at}</Text>
+                  <Text
+                    style={[styles.tileSeats, loading && styles.tileSeatsLoading]}
+                    numberOfLines={1}
+                  >
+                    {(loading ? "Loading · " : "") + trip.availableSeats + " left"}
+                  </Text>
+                  <View style={styles.tileTrack}>
+                    <View
+                      style={[styles.tileBar, { width: `${Math.round(filled * 100)}%` }]}
+                    />
+                  </View>
+                </PressableScale>
+              );
+            })}
+          </View>
+        </Animated.View>
+      ) : null}
+    </Animated.View>
   );
 }
 
@@ -865,6 +1165,57 @@ const useStyles = themedStyles((C, t) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+
+  // A route's taxi times, shown when its card is opened
+  routeSpan: { color: C.muted, fontSize: 12, marginTop: 3 },
+  cityEnd: { color: C.text, fontSize: 16, fontWeight: "800", letterSpacing: -0.3 },
+  via: { color: C.muted, fontSize: 12, marginTop: 2 },
+  cardArrowOpen: { backgroundColor: C.lime },
+  times: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: C.divider,
+  },
+  timesTitle: {
+    color: C.muted,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.2,
+    marginBottom: 10,
+  },
+  timeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  timeTile: {
+    flexBasis: "30%",
+    flexGrow: 1,
+    maxWidth: "32%",
+    minHeight: 68,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.field,
+    justifyContent: "center",
+  },
+  timeTileLoading: { backgroundColor: C.limeSoft, borderColor: C.primary },
+  tileTime: {
+    color: C.text,
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+    fontVariant: ["tabular-nums"],
+  },
+  tileSeats: { color: C.muted, fontSize: 11.5, fontWeight: "600", marginTop: 2 },
+  tileSeatsLoading: { color: C.primaryDark, fontWeight: "700" },
+  tileTrack: {
+    height: 4,
+    borderRadius: 2,
+    marginTop: 8,
+    backgroundColor: C.border,
+    overflow: "hidden",
+  },
+  tileBar: { height: 4, borderRadius: 2, backgroundColor: C.primary },
 
   // Loading placeholders, shaped like a ride card
   skeletonTime: { width: 86, height: 28, borderRadius: 10 },

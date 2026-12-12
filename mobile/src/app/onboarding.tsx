@@ -21,7 +21,7 @@ const PROMISES: { icon: AppIconName; label: string; value: string }[] = [
 
 const STEPS: { icon: AppIconName; title: string; copy: string }[] = [
   { icon: "taxi", title: "Book your taxi seat", copy: "Long-distance taxis from the rank: see the fare, how full it is and when it should leave." },
-  { icon: "ticket", title: "Pay online or at the rank", copy: "Your seat is held. Show your booking code to the marshal and board." },
+  { icon: "ticket", title: "Pay online, seat secured", copy: "Your seat is yours once you pay. Show your booking code to the marshal and board." },
   { icon: "car", title: "Private rides too", copy: "Share a ride with a verified driver, or offer seats on a trip you already make." },
 ];
 

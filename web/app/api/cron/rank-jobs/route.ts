@@ -1,5 +1,5 @@
 import { isDatabaseConfigured } from "@/lib/db";
-import { completeArrivedLoads, expireDueHolds } from "@/lib/db/ranks";
+import { runTripHousekeeping } from "@/lib/db/ranks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,9 +23,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const expired = await expireDueHolds(500);
-    const closed = await completeArrivedLoads();
-    return Response.json({ expired, closed }, { headers: { "Cache-Control": "no-store" } });
+    const done = await runTripHousekeeping(500);
+    return Response.json(done, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Rank jobs failed", error);
     return Response.json({ error: "Rank jobs failed" }, { status: 500 });

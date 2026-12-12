@@ -24,7 +24,7 @@ import {
 } from "@/lib/auth";
 import { startNavigation } from "@/lib/navigation";
 import { formatDay, formatTime, splitRoute, useNow } from "@/lib/trip-format";
-import { canReleaseReservation, describeBooking, type BookingTone } from "@/lib/trip-state";
+import { canReleaseReservation, describeBooking, isPaymentClosed, type BookingTone } from "@/lib/trip-state";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
 /** How often the ticket checks for a taxi being assigned or the leaving time moving. */
@@ -187,8 +187,19 @@ export default function TicketScreen() {
     paymentMethod: booking.paymentMethod,
     checkedInAt: booking.checkedInAt,
     closedReason: booking.closedReason,
-  });
+    departureAt: booking.trip.departureAt,
+    holdExpiresAt: booking.holdExpiresAt,
+  }, now);
   const paid = booking.paymentStatus === "Paid";
+  // The taxi left, or the time to pay ran out, before this seat was paid: there is nothing to pay.
+  const lapsed = !booking.checkedInAt && isPaymentClosed({
+    bookingStatus: booking.status,
+    paymentStatus: booking.paymentStatus,
+    tripStatus: booking.trip.status,
+    departureAt: booking.trip.departureAt,
+    holdExpiresAt: booking.holdExpiresAt,
+    rank,
+  }, now);
   const cash = booking.paymentMethod === "Cash";
   const closed = ["Cancelled", "Missed", "Completed"].includes(booking.status) ||
     ["Cancelled", "Completed"].includes(booking.trip.status);
@@ -199,9 +210,11 @@ export default function TicketScreen() {
     ? cash
       ? "Paid in cash"
       : "Paid online"
-    : cash
-      ? (booking.fare ?? booking.amount) + " cash at the rank"
-      : booking.amount + " due online";
+    : lapsed
+      ? "Not paid"
+      : cash
+        ? (booking.fare ?? booking.amount) + " cash at the rank"
+        : booking.amount + " due online";
   // The time an unpaid seat is held until: pay by (online) or be checked in by (cash).
   const deadline = !closed && !departed && !paid && !booking.checkedInAt ? (booking.holdExpiresAt ?? null) : null;
   const moved = booking.movedAt
@@ -221,7 +234,9 @@ export default function TicketScreen() {
           : booking.status === "Cancelled" || booking.trip.status === "Cancelled"
             ? "This seat is no longer held for you."
             : "This trip is finished. Thank you for travelling with Vaya."
-    : departed
+    : lapsed
+      ? "This seat was not paid for in time, so it is no longer held for you. You paid nothing. You can book another taxi."
+      : departed
       ? "Your taxi has left the rank. Travel safely."
       : booking.checkedInAt
         ? "You are checked in. Stay with your taxi: it leaves as soon as it is full."
@@ -342,7 +357,14 @@ export default function TicketScreen() {
           <Text style={styles.rankName}>{rank.name}</Text>
           {rank.address ? <Text style={styles.rankMeta}>{rank.address}</Text> : null}
           <Text style={styles.rankMeta}>{rank.association}</Text>
-          {rank.dropOff ? (
+          {rank.dropOffStop ? (
+            <View style={styles.dropOff}>
+              <AppIcon name="pin" size={16} color={C.muted} />
+              <Text style={styles.dropOffText}>
+                {"Get off at " + rank.dropOffStop + "." + (rank.to ? " The taxi goes on to " + rank.to + ", so tell the driver." : "")}
+              </Text>
+            </View>
+          ) : rank.dropOff ? (
             <View style={styles.dropOff}>
               <AppIcon name="road" size={16} color={C.muted} />
               <Text style={styles.dropOffText}>{"Drop-off: " + rank.dropOff}</Text>
@@ -364,7 +386,7 @@ export default function TicketScreen() {
           ) : null}
         </Animated.View>
 
-        {!closed && !paid && !cash ? (
+        {!closed && !paid && !cash && !lapsed ? (
           <Animated.View entering={enter(3)}>
             <Button
               label={"Pay now · " + booking.amount}

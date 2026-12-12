@@ -45,7 +45,7 @@ const WEB_TAB_BAR = Platform.OS === "web" ? 90 : 0;
 const SNAP = { damping: 22, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.System };
 const HERO_TRACK = "rgba(11, 11, 12, 0.2)";
 
-type Destination = "/notifications" | "/profile" | "/auth" | "/trips" | "/messages" | "/explore" | "/rank-marshal" | TrustDestination;
+type Destination = "/notifications" | "/profile" | "/auth" | "/trips" | "/messages" | "/explore" | "/rank-marshal" | "/ranks" | TrustDestination;
 type ContentState = "loading" | "error" | "empty" | "ready";
 type SheetRequest = { origin: Rect; radius: number; mini: boolean; from?: string; to?: string };
 type Day = { key: string; top: string; bottom: string; label: string; count: number };
@@ -290,10 +290,19 @@ export function PassengerHome({
             </PressableScale>
           </Animated.View>
 
-          {destinations.length || here.status !== "unavailable" ? (
-            <Animated.View entering={enter(1)} style={styles.bleed}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quick}>
-                <HereChip onPlan={(city) => openSheet(false, undefined, city)} />
+          <Animated.View entering={enter(1)} style={styles.bleed}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quick}>
+              <PressableScale
+                scaleTo={0.95}
+                accessibilityRole="button"
+                accessibilityLabel="Taxi ranks: see every rank and where its taxis go"
+                onPress={() => onNavigate("/ranks")}
+                style={styles.quickChip}
+              >
+                <AppIcon name="taxi" size={14} color={p.accentText} />
+                <Text style={styles.quickText}>Taxi ranks</Text>
+              </PressableScale>
+              <HereChip onPlan={(city) => openSheet(false, undefined, city)} />
                 {destinations.map((destination) => (
                   <PressableScale
                     key={destination.from + destination.to}
@@ -309,7 +318,6 @@ export function PassengerHome({
                 ))}
               </ScrollView>
             </Animated.View>
-          ) : null}
 
           {marshal ? (
             <Animated.View entering={enter(1)} style={styles.block}>

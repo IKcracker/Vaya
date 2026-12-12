@@ -17,8 +17,6 @@ const RANK_FAILURES: Record<string, { status: number; error: string }> = {
   RANK_SALES_PAUSED: { status: 409, error: "Taxi seat bookings are paused right now. Please try again later." },
   SOLD_OUT: { status: 409, error: "The rank has no more taxis to book for this day. Choose a time that still has seats, or another day." },
   DATE_CLOSED: { status: 409, error: "This route is not taking bookings on that date. Choose another day." },
-  CASH_SEAT_LIMIT: { status: 409, error: "You can reserve up to 4 seats to pay in cash. Pay online to book a bigger group." },
-  CASH_LIMIT: { status: 409, error: "You already have 2 unpaid cash seats reserved. Travel on one or give it up before reserving another, or pay online." },
 };
 
 export async function POST(request: Request) {
@@ -46,8 +44,14 @@ export async function POST(request: Request) {
   const tripId = typeof body?.tripId === "string" ? body.tripId.trim() : "";
   const seats = Number(body?.seats ?? 1);
   const expectedFareCents = body?.expectedFareCents;
-  // Taxi seats can be paid online or in cash at the rank; private rides are always paid online.
-  const paymentMethod = body?.paymentMethod === "cash" ? "Cash" : "Online";
+  // Every seat is paid online: a seat is only held for a passenger who pays for it. Older copies
+  // of the app could still ask to reserve a taxi seat for cash, so that is refused here.
+  if (body?.paymentMethod === "cash") {
+    return Response.json(
+      { error: "Seats can no longer be reserved to pay in cash. Pay online to book your seat.", code: "CASH_NOT_OFFERED" },
+      { status: 409 },
+    );
+  }
 
   if (!tripId || !Number.isInteger(seats) || seats < 1 || seats > 8 ||
       (expectedFareCents !== undefined && (!Number.isInteger(expectedFareCents) || expectedFareCents < 1))) {
@@ -78,7 +82,12 @@ export async function POST(request: Request) {
       },
     };
     const booking = (await isRankTripId(tripId))
-      ? await createRankBooking({ ...details, paymentMethod })
+      ? await createRankBooking({
+          ...details,
+          paymentMethod: "Online",
+          // The town on the way where the passenger gets off, when it is not the end of the route.
+          dropOff: typeof body?.dropOff === "string" ? body.dropOff.trim().slice(0, 120) : undefined,
+        })
       : await createPublicBooking(details);
 
     return Response.json({ booking }, { status: 201 });
