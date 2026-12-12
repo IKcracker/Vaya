@@ -20,9 +20,9 @@ const PROMISES: { icon: AppIconName; label: string; value: string }[] = [
 ];
 
 const STEPS: { icon: AppIconName; title: string; copy: string }[] = [
-  { icon: "search", title: "Find your next ride", copy: "Search routes, compare fares and pick a trip that suits you." },
-  { icon: "ticket", title: "Keep every trip together", copy: "Bookings, payments and chats with your driver in one place." },
-  { icon: "car", title: "Make room for someone", copy: "Drive a route you already take and fill your empty seats." },
+  { icon: "taxi", title: "Book your taxi seat", copy: "Long-distance taxis from the rank: see the fare, how full it is and when it should leave." },
+  { icon: "ticket", title: "Pay online or at the rank", copy: "Your seat is held. Show your booking code to the marshal and board." },
+  { icon: "car", title: "Private rides too", copy: "Share a ride with a verified driver, or offer seats on a trip you already make." },
 ];
 
 // The hero is always the dark photo, so its text is white (and lime) in both appearances.
@@ -72,7 +72,7 @@ export default function OnboardingScreen() {
               onPress={() => void finishOnboarding("/")}
               style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
             >
-              <Text style={styles.skipText}>Browse rides</Text>
+              <Text style={styles.skipText}>Browse trips</Text>
             </Pressable>
           </View>
 

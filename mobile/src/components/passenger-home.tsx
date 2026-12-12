@@ -45,7 +45,7 @@ const WEB_TAB_BAR = Platform.OS === "web" ? 90 : 0;
 const SNAP = { damping: 22, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.System };
 const HERO_TRACK = "rgba(11, 11, 12, 0.2)";
 
-type Destination = "/notifications" | "/profile" | "/auth" | "/trips" | "/messages" | "/explore" | TrustDestination;
+type Destination = "/notifications" | "/profile" | "/auth" | "/trips" | "/messages" | "/explore" | "/rank-marshal" | TrustDestination;
 type ContentState = "loading" | "error" | "empty" | "ready";
 type SheetRequest = { origin: Rect; radius: number; mini: boolean; from?: string; to?: string };
 type Day = { key: string; top: string; bottom: string; label: string; count: number };
@@ -76,7 +76,10 @@ export function PassengerHome({
   onOpenBooking,
   onNavigate,
   onRetryRides,
+  marshal = null,
 }: {
+  /** Set when this account loads taxis at a rank: shows the way into the marshal screens. */
+  marshal?: { association: string } | null;
   signedIn: boolean;
   authLoading: boolean;
   name: string;
@@ -264,7 +267,7 @@ export function PassengerHome({
                   {signedIn && firstName ? "Hi, " + firstName + " 👋" : "Welcome 👋"}
                 </Text>
                 <Text style={styles.helloSub} numberOfLines={1}>
-                  {here.city ? "Rides near " + here.city : signedIn ? "Where are we going today?" : "Sign in to book your seat"}
+                  {here.city ? "Taxis and rides near " + here.city : signedIn ? "Where are we going today?" : "Sign in to book your seat"}
                 </Text>
               </View>
             </PressableScale>
@@ -279,7 +282,7 @@ export function PassengerHome({
               collapsable={false}
               scaleTo={0.98}
               accessibilityRole="search"
-              accessibilityLabel="Where to? Search rides"
+              accessibilityLabel="Where to? Search taxis and rides"
               onPress={() => openSheet(false)}
               style={[styles.pill, sheet && !sheet.mini && styles.hidden]}
             >
@@ -305,6 +308,16 @@ export function PassengerHome({
                   </PressableScale>
                 ))}
               </ScrollView>
+            </Animated.View>
+          ) : null}
+
+          {marshal ? (
+            <Animated.View entering={enter(1)} style={styles.block}>
+              <Notice
+                text={"You load taxis for " + marshal.association + "."}
+                action="Open my rank"
+                onPress={() => onNavigate("/rank-marshal")}
+              />
             </Animated.View>
           ) : null}
 
@@ -376,10 +389,10 @@ export function PassengerHome({
                 ))}
               </Animated.ScrollView>
             ) : rideState === "error" ? (
-              <Notice text="Rides didn't load. Check your connection." action="Try again" onPress={onRetryRides} />
+              <Notice text="Departures didn't load. Check your connection." action="Try again" onPress={onRetryRides} />
             ) : (
               <Notice
-                text={day ? "No rides listed for this day yet." : "No departures listed yet. Search a route to see what's coming up."}
+                text={day ? "Nothing leaves on this day yet." : "No departures listed yet. Search a route to see what's coming up."}
                 action={day ? "Show all" : "Search"}
                 onPress={day ? () => chooseDay(null) : () => openSheet(false)}
               />
@@ -571,6 +584,7 @@ function TripHero({ trip, preview, now, tilt, onPress }: { trip: PassengerTrip; 
           </Text>
           <Text style={styles.heroMeta} numberOfLines={1}>
             {trip.seats} {trip.seats === 1 ? "seat" : "seats"} · {state.label}
+            {trip.rank ? " · " + trip.rank.name : ""}
           </Text>
         </View>
         <TickRing size={78} value={live ? 1 : 1 - Math.min(1, minutes / 4320)} color={p.onAccent} track={HERO_TRACK} delay={300}>
@@ -588,14 +602,14 @@ function TripHero({ trip, preview, now, tilt, onPress }: { trip: PassengerTrip; 
         <Odometer value={formatTime(departs)} height={26} style={styles.legTime} delay={200} />
         <View style={styles.legRule} />
         <View style={styles.legCar}>
-          <AppIcon name="car" size={14} color={p.accent} />
+          <AppIcon name={trip.rank ? "taxi" : "car"} size={14} color={p.accent} />
         </View>
         <View style={styles.legRule} />
         {arrives ? <Odometer value={formatTime(arrives)} height={26} style={styles.legTime} delay={320} /> : <Text style={styles.legTime}>--:--</Text>}
       </View>
       <View style={styles.heroFoot}>
         <View style={styles.heroButton}>
-          <Text style={styles.heroButtonText}>{due ? "Pay now" : "View ticket"}</Text>
+          <Text style={styles.heroButtonText}>{due ? "Pay now" : trip.rank ? "Show ticket" : "View ticket"}</Text>
           <View style={styles.heroButtonArrow}>
             <AppIcon name="arrow" size={14} color={p.onAccent} />
           </View>
@@ -628,15 +642,15 @@ function InviteHero({
 }) {
   const styles = useHomeStyles();
   const p = usePalette();
-  const title = signedIn ? "Where to next" + (firstName ? ", " + firstName : "") + "?" : "Share the road, split the cost";
+  const title = signedIn ? "Where to next" + (firstName ? ", " + firstName : "") + "?" : "Book your taxi seat before you leave home";
   const meta = count
-    ? count + (count === 1 ? " ride" : " rides") + " leaving this week" + (lowest ? " · from " + formatRand(lowest) : "")
-    : "New rides are added every day";
+    ? count + (count === 1 ? " departure" : " departures") + " this week" + (lowest ? " · from " + formatRand(lowest) : "")
+    : "Know when your taxi leaves and what it costs";
   return (
     <PressableScale
       scaleTo={0.98}
       accessibilityRole="button"
-      accessibilityLabel={title + ". " + meta + ". " + (signedIn ? "Find a ride" : "Sign in")}
+      accessibilityLabel={title + ". " + meta + ". " + (signedIn ? "Find a seat" : "Sign in")}
       onPress={onPress}
       style={styles.hero}
     >
@@ -645,7 +659,7 @@ function InviteHero({
         <View style={styles.flex}>
           <View style={styles.eyebrow}>
             <View style={styles.eyebrowDot} />
-            <Text style={styles.eyebrowText}>{signedIn ? "THIS WEEK" : "RIDE TOGETHER"}</Text>
+            <Text style={styles.eyebrowText}>{signedIn ? "THIS WEEK" : "LONG-DISTANCE TAXIS"}</Text>
           </View>
           <Text style={styles.heroTitle} numberOfLines={2}>
             {title}
@@ -655,8 +669,8 @@ function InviteHero({
           </Text>
         </View>
         <TickRing size={78} value={Math.min(1, count / 24)} color={p.onAccent} track={HERO_TRACK} delay={300}>
-          <Odometer value={String(count)} height={26} style={styles.ringValue} delay={300} accessibilityLabel={count + " rides"} />
-          <Text style={styles.ringUnit}>RIDES</Text>
+          <Odometer value={String(count)} height={26} style={styles.ringValue} delay={300} accessibilityLabel={count + " departures"} />
+          <Text style={styles.ringUnit}>TRIPS</Text>
         </TickRing>
       </View>
       <View style={styles.heroFoot}>
@@ -757,8 +771,11 @@ function RideTicket({
       transform: [{ scale: interpolate(distance, [0, 1], [1, 0.94], Extrapolation.CLAMP) }],
     };
   });
+  const rank = ride.rank ?? null;
   const departs = new Date(ride.departureAt).getTime();
-  const arrives = preview ? departs + preview.durationMinutes * 60_000 : null;
+  // A rank gives its own trip time; a private ride uses the road route's.
+  const travelMinutes = rank?.durationMinutes ?? preview?.durationMinutes ?? null;
+  const arrives = travelMinutes ? departs + travelMinutes * 60_000 : null;
   const capacity = Math.max(0, Math.min(ride.seatCapacity, 8));
   const free = Math.max(0, Math.min(ride.availableSeats, capacity));
   const driver = ride.driver?.name?.trim() || "Vaya driver";
@@ -781,27 +798,37 @@ function RideTicket({
           ". " +
           ride.fare +
           " per seat, " +
-          free +
+          (rank ? ride.seatsBooked : free) +
           " of " +
-          capacity +
-          " seats left. Driver " +
-          driver +
-          (ride.driver?.verified ? ", verified" : "")
+          (rank ? ride.seatCapacity : capacity) +
+          (rank
+            ? " seats taken. Taxi from " + rank.name + ", leaves when full"
+            : " seats left. Driver " + driver + (ride.driver?.verified ? ", verified" : ""))
         }
         onPress={onPress}
         style={[styles.ticket, { width }]}
       >
         <View style={styles.ticketHead}>
-          <DriverAvatar name={driver} photo={photo} size={36} />
+          {rank ? (
+            <View style={styles.ticketTaxi}>
+              <AppIcon name="taxi" size={18} color={p.accentText} />
+            </View>
+          ) : (
+            <DriverAvatar name={driver} photo={photo} size={36} />
+          )}
           <View style={styles.flex}>
             <View style={styles.ticketDriverRow}>
               <Text style={styles.ticketDriver} numberOfLines={1}>
-                {shortName(driver)}
+                {rank ? rank.name : shortName(driver)}
               </Text>
-              {ride.driver?.verified ? <AppIcon name="verified" size={14} color={p.accentText} /> : null}
+              {!rank && ride.driver?.verified ? <AppIcon name="verified" size={14} color={p.accentText} /> : null}
             </View>
             <Text style={styles.ticketVehicle} numberOfLines={1}>
-              {ride.driver?.vehicle || "Vehicle details on booking"}
+              {rank
+                ? rank.loading
+                  ? "Taxi · loading now"
+                  : "Taxi · leaves when full"
+                : ride.driver?.vehicle || "Vehicle details on booking"}
             </Text>
           </View>
           <View style={styles.ticketPrice}>
@@ -831,7 +858,7 @@ function RideTicket({
               delay={350 + slot * 140}
               maxPoints={20}
             />
-            <Text style={styles.ticketDuration}>{preview ? formatDuration(preview.durationMinutes) : " "}</Text>
+            <Text style={styles.ticketDuration}>{travelMinutes ? formatDuration(travelMinutes) : " "}</Text>
           </View>
           <View style={[styles.ticketLeg, styles.ticketLegEnd]}>
             {arrives ? (
@@ -857,12 +884,30 @@ function RideTicket({
           </View>
           {preview ? <Text style={styles.ticketMeta}>{Math.round(preview.distanceKm)} km</Text> : null}
           <View style={styles.flex} />
-          <View style={styles.seatIcons}>
-            {Array.from({ length: capacity }, (_, seat) => (
-              <AppIcon key={seat} name="seat" size={12} color={seat < free ? p.mark : p.lineStrong} />
-            ))}
-          </View>
-          <Text style={styles.ticketSeats}>{free} left</Text>
+          {rank ? (
+            <>
+              <View style={styles.ticketFill}>
+                <View
+                  style={[
+                    styles.ticketFillBar,
+                    { width: `${Math.round((ride.seatCapacity ? Math.min(1, ride.seatsBooked / ride.seatCapacity) : 0) * 100)}%` },
+                  ]}
+                />
+              </View>
+              <Text style={styles.ticketSeats}>
+                {ride.seatsBooked}/{ride.seatCapacity} taken
+              </Text>
+            </>
+          ) : (
+            <>
+              <View style={styles.seatIcons}>
+                {Array.from({ length: capacity }, (_, seat) => (
+                  <AppIcon key={seat} name="seat" size={12} color={seat < free ? p.mark : p.lineStrong} />
+                ))}
+              </View>
+              <Text style={styles.ticketSeats}>{free} left</Text>
+            </>
+          )}
         </View>
       </PressableScale>
     </Animated.View>

@@ -336,7 +336,7 @@ export default function SearchScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <View style={styles.header}>
-          <ScreenHeader title="Find a ride" />
+          <ScreenHeader title="Find a taxi or ride" />
         </View>
         <ScrollView
           contentContainerStyle={styles.content}
@@ -350,7 +350,7 @@ export default function SearchScreen() {
               Where to?
             </Text>
             <Text style={styles.description}>
-              Find a seat. Share the journey.
+              Book your seat before you leave home.
             </Text>
           </Animated.View>
 

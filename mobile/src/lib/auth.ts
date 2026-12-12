@@ -56,7 +56,28 @@ export type PassengerTrip = {
   paymentStatus: string;
   tripStatus: string;
   createdAt: string;
+  paymentMethod?: BookingPaymentMethod;
+  checkedInAt?: string | null;
+  /** Taxi seats: pay by (online) or be checked in by (cash) this time, or the seat is released. */
+  holdExpiresAt?: string | null;
+  /** Why a seat ended without travelling: "Expired", "No-show", "Passenger" or "Marshal". */
+  closedReason?: string | null;
+  /** Set when the seat was moved to the next taxi because the first one left early. */
+  movedAt?: string | null;
+  /** Where to board, for a seat on a rank taxi; absent or null for a private ride. */
+  rank?: {
+    name: string;
+    address: string;
+    association: string;
+    registration: string;
+    departedAt: string | null;
+    /** Only set when the rank confirmed the taxi arrived. */
+    arrivedAt?: string | null;
+  } | null;
 };
+
+/** "Online" is paid in the app before travel; "Cash" is paid to the marshal at the rank. */
+export type BookingPaymentMethod = 'Online' | 'Cash';
 
 export type MobilePrivacyPreferences = {
   profileVisible: boolean;
@@ -406,15 +427,24 @@ export async function fetchDriverEarnings(session: string) {
 
 export async function createAuthenticatedBooking(
   session: string,
-  input: { tripId: string; seats: number; expectedFareCents?: number }
+  input: {
+    tripId: string;
+    seats: number;
+    expectedFareCents?: number;
+    /** Rank taxis only: "cash" reserves the seat to be paid at the rank. */
+    paymentMethod?: 'online' | 'cash';
+  }
 ) {
   return request<{
     booking: {
       id: string;
       status: string;
       paymentStatus: string;
+      paymentMethod?: BookingPaymentMethod;
       seats: number;
       amount: string;
+      /** Taxi seats: pay by (online) or be checked in by (cash) this time. */
+      holdExpiresAt?: string;
       trip: {
         id: string;
         route: string;
@@ -456,6 +486,30 @@ export type PassengerBookingDetail = {
   amountCents: number;
   amount: string;
   seats: number;
+  paymentMethod?: BookingPaymentMethod;
+  bookingFeeCents?: number;
+  bookingFee?: string;
+  /** The fare without the online booking fee. */
+  fare?: string;
+  checkedInAt?: string | null;
+  /** Taxi seats: pay by (online) or be checked in by (cash) this time, or the seat is released. */
+  holdExpiresAt?: string | null;
+  /** Why a seat ended without travelling: "Expired", "No-show", "Passenger" or "Marshal". */
+  closedReason?: string | null;
+  /** Set when the seat was moved to the next taxi because the first one left early. */
+  movedAt?: string | null;
+  rank?: {
+    name: string;
+    address: string;
+    association: string;
+    coordinate: { latitude: number; longitude: number } | null;
+    dropOff: string;
+    registration: string;
+    driver: string;
+    departedAt: string | null;
+    /** Only set when the rank confirmed the taxi arrived. */
+    arrivedAt?: string | null;
+  } | null;
   passenger: PassengerAccount;
   trip: {
     id: string;
@@ -993,3 +1047,140 @@ export async function updateDriverTripDetails(
 }
 
 export async function requestPasswordReset(email:string){return request<{message:string}>('/api/mobile/auth/forgot-password',{method:'POST',body:JSON.stringify({email:email.trim().toLowerCase()})});}
+
+
+// --- Rank marshals: the people who load taxis at a rank.
+
+export type MarshalLoad = {
+  id: string;
+  loadNumber: number;
+  slotAt: string;
+  departureAt: string;
+  departedAt: string | null;
+  /** Only set when a marshal confirmed the arrival. */
+  arrivedAt?: string | null;
+  status: string;
+  seatCapacity: number;
+  seatsBooked: number;
+  walkUpSeats: number;
+  /** Checked in or walked up, so physically in the taxi. */
+  seatsOnBoard: number;
+  paidOnlineSeats: number;
+  cashSeats: number;
+  unpaidSeats: number;
+  cashCollectedCents: number;
+  onlineFareCents: number;
+  fareCents: number;
+  registration: string;
+  driverName: string;
+};
+
+export type MarshalRoute = {
+  id: string;
+  from: string;
+  to: string;
+  rank: string;
+  fareCents: number;
+  fare: string;
+  seatCapacity: number;
+  /** False when the route is paused: its taxis are served, but no new one can be opened. */
+  open?: boolean;
+  /** Taxis the rank has published for the day, and how many are in use. */
+  supply?: { limit: number; used: number; closed: boolean };
+  loads: MarshalLoad[];
+  totals: {
+    taxisDeparted: number;
+    passengers: number;
+    cashCollectedCents: number;
+    onlineFareCents: number;
+  };
+};
+
+export type MarshalProfile = { name: string; role: string; association: string };
+
+export type MarshalDashboard = {
+  /** Null when this account does not work at a rank. */
+  marshal: MarshalProfile | null;
+  date: string | null;
+  routes: MarshalRoute[];
+};
+
+export type MarshalPassenger = {
+  id: string;
+  name: string;
+  phone: string;
+  seats: number;
+  paymentMethod: BookingPaymentMethod;
+  paid: boolean;
+  dueCents: number;
+  due: string;
+  status: string;
+  checkedInAt: string | null;
+  /** When this passenger must be checked in by, and whether that time has passed. */
+  dueAt?: string;
+  late?: boolean;
+  /** Moved here from a taxi that left early. */
+  moved?: boolean;
+};
+
+export type MarshalLoadDetail = {
+  load: MarshalLoad;
+  /** What sending the taxi off now would do to the seats that are not checked in. */
+  leaving?: { movingSeats: number; releasedSeats: number; missedSeats: number };
+  route: { id: string; from: string; to: string; rank: string; fare: string };
+  passengers: MarshalPassenger[];
+};
+
+export type MarshalAction =
+  | { type: 'assign'; registration: string; driverName: string }
+  | { type: 'estimate'; minutes: number }
+  | { type: 'boarding' }
+  | { type: 'walk-up'; seats: number }
+  | { type: 'check-in'; bookingId: string }
+  | { type: 'undo-check-in'; bookingId: string }
+  | { type: 'release'; bookingId: string }
+  | { type: 'depart' }
+  | { type: 'arrive' }
+  | { type: 'cancel' };
+
+export async function fetchMarshalDashboard(session: string, date?: string) {
+  return request<MarshalDashboard>(
+    '/api/mobile/marshal' + (date ? '?date=' + encodeURIComponent(date) : ''),
+    undefined,
+    session
+  );
+}
+
+/** Whether this account works at a rank. A light check for showing the marshal entry. */
+export async function fetchMarshalProfile(session: string) {
+  return request<{ marshal: MarshalProfile | null }>(
+    '/api/mobile/marshal?summary=1',
+    undefined,
+    session
+  );
+}
+
+/** Starts a taxi loading now on a route, or returns the one that is already open and empty. */
+export async function openMarshalLoad(session: string, routeId: string) {
+  return request<{ load: { id: string; created: boolean } }>(
+    '/api/mobile/marshal',
+    { method: 'POST', body: JSON.stringify({ routeId }) },
+    session
+  );
+}
+
+export async function fetchMarshalLoad(session: string, loadId: string) {
+  return request<MarshalLoadDetail>(
+    '/api/mobile/marshal/loads/' + encodeURIComponent(loadId),
+    undefined,
+    session
+  );
+}
+
+export async function sendMarshalAction(session: string, loadId: string, action: MarshalAction) {
+  return request<MarshalLoadDetail>(
+    '/api/mobile/marshal/loads/' + encodeURIComponent(loadId),
+    { method: 'POST', body: JSON.stringify(action) },
+    session
+  );
+}

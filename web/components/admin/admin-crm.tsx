@@ -7,6 +7,7 @@ import {
   ArrowRight,
   BadgeCheck,
   Bell,
+  Bus,
   Check,
   ChevronDown,
   ChevronRight,
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { AdminSignOutButton } from "@/components/admin/admin-sign-out-button";
+import { RanksView } from "@/components/admin/ranks-view";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -66,7 +68,8 @@ type ModuleKey =
   | "bookings"
   | "passengers"
   | "payments"
-  | "safety";
+  | "safety"
+  | "ranks";
 
 const modules: Array<{
   key: ModuleKey;
@@ -77,6 +80,7 @@ const modules: Array<{
   { key: "overview", label: "Overview", icon: LayoutDashboard },
   { key: "drivers", label: "Driver verification", icon: BadgeCheck, count: 12 },
   { key: "trips", label: "Trips", icon: Route },
+  { key: "ranks", label: "Taxi ranks", icon: Bus },
   { key: "bookings", label: "Bookings", icon: WalletCards },
   { key: "passengers", label: "Passengers", icon: Users },
   { key: "payments", label: "Payments", icon: CreditCard },
@@ -993,6 +997,7 @@ export function AdminCrm() {
           {active === "passengers" ? <PassengersView rows={filteredPassengers} onAdd={() => setAddPassengerOpen(true)} /> : null}
           {active === "payments" ? <PaymentsView rows={filteredPayments} /> : null}
           {active === "safety" ? <SafetyView rows={filteredSafety} onCreate={() => setCreateSafetyOpen(true)} /> : null}
+          {active === "ranks" ? <RanksView query={query} /> : null}
         </div>
       </main>
 

@@ -30,6 +30,7 @@ import {
 import { createAuthenticatedBooking } from "@/lib/auth";
 import { API_URL, getTrip, PublicTrip } from "@/lib/api";
 import { parseSeatCount } from "@/lib/trip-state";
+import { formatTime } from "@/lib/trip-format";
 import { formatRand } from "@/lib/money";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
@@ -37,8 +38,11 @@ type CreatedBooking = {
   id: string;
   status: string;
   paymentStatus: string;
+  paymentMethod?: string;
   seats: number;
   amount: string;
+  /** Taxi seats: pay by (online) or be checked in by (cash) this time. */
+  holdExpiresAt?: string;
   trip: { id: string; route: string; departureAt: string };
 };
 
@@ -76,6 +80,8 @@ export default function BookingScreen() {
   const [tripError, setTripError] = useState<string | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  // Rank taxis only: pay in the app now, or in cash to the marshal when boarding.
+  const [payAt, setPayAt] = useState<"online" | "cash">("online");
   const submission = useRef(false);
   useFocusEffect(useCallback(() => {
     if (!tripId || booking) { setTripLoading(false); return; }
@@ -93,8 +99,15 @@ export default function BookingScreen() {
   }, [tripId, booking, retryVersion]));
   const available = Boolean(trip && seats !== null && trip.availableSeats >= seats &&
     ["Scheduled", "On schedule", "Boarding", "Full"].includes(trip.status) &&
-    new Date(trip.departureAt).getTime() > now);
-  const total = trip && seats !== null ? formatRand(trip.fareCents * seats) : "—";
+    // A rank taxi waits until it is full, so it stays bookable past its estimated time.
+    (trip.rank ? !trip.rank.departedAt : new Date(trip.departureAt).getTime() > now));
+  const rank = trip?.rank ?? null;
+  // Unpaid seats keep paying passengers out, so a cash reservation can only hold a few.
+  const cashMaxSeats = rank?.cashMaxSeats ?? 4;
+  const cashAllowed = seats === null || seats <= cashMaxSeats;
+  const cash = Boolean(rank) && payAt === "cash" && cashAllowed;
+  const feeCents = rank && !cash && seats !== null ? rank.bookingFeeCents * seats : 0;
+  const total = trip && seats !== null ? formatRand(trip.fareCents * seats + feeCents) : "—";
 
   async function confirmBooking() {
     if (
@@ -113,7 +126,12 @@ export default function BookingScreen() {
     setSubmitting(true);
     setError(null);
     try {
-      const r = await createAuthenticatedBooking(session, { tripId, seats, expectedFareCents: trip.fareCents });
+      const r = await createAuthenticatedBooking(session, {
+        tripId,
+        seats,
+        expectedFareCents: trip.fareCents,
+        ...(rank ? { paymentMethod: payAt } : {}),
+      });
       setBooking(r.booking);
       void refresh().catch(() => {});
     } catch (reason) {
@@ -186,6 +204,7 @@ export default function BookingScreen() {
       />
     );
 
+  const reservedForCash = booking?.paymentMethod === "Cash";
   if (booking)
     return (
       <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
@@ -204,7 +223,18 @@ export default function BookingScreen() {
               Seats reserved
             </Text>
             <Text style={styles.successText}>
-              Your seat is reserved and waiting for payment.
+              {reservedForCash
+                ? "Pay " +
+                  booking.amount +
+                  " in cash to the marshal" +
+                  (rank ? " at " + rank.name : "") +
+                  " when you board. " +
+                  (booking.holdExpiresAt
+                    ? "Be checked in by " + formatTime(booking.holdExpiresAt) + ". After that your seat is given to someone else."
+                    : "Be there early: an unpaid seat can be given away when the taxi is ready to leave.")
+                : booking.holdExpiresAt
+                  ? "Your seat is held until " + formatTime(booking.holdExpiresAt) + ". Pay before then to keep it."
+                  : "Your seat is reserved and waiting for payment."}
             </Text>
           </Animated.View>
           <Animated.View entering={enter(2)} style={styles.ticket}>
@@ -217,6 +247,7 @@ export default function BookingScreen() {
             </View>
             <Perforation />
             <View style={styles.ticketBottom}>
+              {rank ? <TicketRow label="Booking code" value={booking.id} /> : null}
               <TicketRow label="Seats" value={String(booking.seats)} />
               <TicketRow label="Payment" value={booking.paymentStatus} pill />
               <View style={styles.ticketDivider} />
@@ -228,16 +259,29 @@ export default function BookingScreen() {
           </Animated.View>
         </ScrollView>
         <StickyFooter>
-          <Button
-            label={"Pay Now · " + booking.amount}
-            arrow
-            onPress={() =>
-              router.replace({
-                pathname: "/payment/[id]",
-                params: { id: booking.id },
-              })
-            }
-          />
+          {reservedForCash ? (
+            <Button
+              label="Show my ticket"
+              arrow
+              onPress={() =>
+                router.replace({
+                  pathname: "/ticket/[id]",
+                  params: { id: booking.id },
+                })
+              }
+            />
+          ) : (
+            <Button
+              label={"Pay Now · " + booking.amount}
+              arrow
+              onPress={() =>
+                router.replace({
+                  pathname: "/payment/[id]",
+                  params: { id: booking.id },
+                })
+              }
+            />
+          )}
           <Button
             label="View My Trips"
             variant="outline"
@@ -275,11 +319,13 @@ export default function BookingScreen() {
                 <View style={styles.ticketDate}>
                   <AppIcon name="clock" size={15} color={C.onInkMuted} />
                   <Text style={styles.ticketDateText} numberOfLines={1}>
-                    {formatDeparture(trip.departureAt)}
+                    {(rank ? "About " : "") + formatDeparture(trip.departureAt)}
                   </Text>
                 </View>
                 <View style={styles.ticketPill}>
-                  <Text style={styles.ticketPillText}>Awaiting payment</Text>
+                  <Text style={styles.ticketPillText}>
+                    {cash ? "Pay at rank" : "Awaiting payment"}
+                  </Text>
                 </View>
               </View>
               <View style={styles.ticketRouteBox}>
@@ -308,18 +354,20 @@ export default function BookingScreen() {
             <View style={styles.ticketBottom}>
               <View style={styles.ticketPeople}>
                 <DriverAvatar
-                  name={trip.driver.name}
+                  name={rank ? rank.association : trip.driver.name}
                   photo={trip.driver.profileImageUrl ? { uri: API_URL + trip.driver.profileImageUrl } : null}
                   size={42}
                   dark
                 />
                 <View style={styles.flex}>
                   <Text style={styles.driverName} numberOfLines={1}>
-                    {trip.driver.name}
+                    {rank ? rank.name : trip.driver.name}
                   </Text>
-                  <Text style={styles.ticketMeta}>Driver</Text>
+                  <Text style={styles.ticketMeta} numberOfLines={1}>
+                    {rank ? "Taxi · " + rank.association : "Driver"}
+                  </Text>
                 </View>
-                {trip.driver.verified ? (
+                {!rank && trip.driver.verified ? (
                   <AppIcon name="verified" size={20} color={C.lime} />
                 ) : null}
               </View>
@@ -397,6 +445,43 @@ export default function BookingScreen() {
           </View>
         </Animated.View>
 
+        {rank ? (
+          <Animated.View entering={enter(3)}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">
+              How will you pay?
+            </Text>
+            <View accessibilityRole="radiogroup" style={styles.payOptions}>
+              <PayOption
+                icon="card"
+                title="Pay online now"
+                text={
+                  "Your seat is guaranteed once you pay. You get " +
+                  (rank.payWithinMinutes ?? 15) +
+                  " minutes to pay." +
+                  (rank.bookingFeeCents > 0 ? " " + rank.bookingFee + " booking fee per seat." : "")
+                }
+                selected={!cash}
+                onPress={() => setPayAt("online")}
+              />
+              <PayOption
+                icon="cash"
+                title="Pay cash at the rank"
+                text={
+                  !cashAllowed
+                    ? "For up to " + cashMaxSeats + " seats. Pay online to book a bigger group."
+                    : "No booking fee. " +
+                      (rank.cashCheckInBy
+                        ? "Be checked in at the rank by " + formatTime(rank.cashCheckInBy) + ", or your seat is given to someone else."
+                        : "Be there early: an unpaid seat can be given away when the taxi is ready to leave.")
+                }
+                selected={cash}
+                disabled={!cashAllowed}
+                onPress={() => setPayAt("cash")}
+              />
+            </View>
+          </Animated.View>
+        ) : null}
+
         <Animated.View entering={enter(3)}>
           <Text style={styles.sectionTitle} accessibilityRole="header">
             Booking summary
@@ -404,9 +489,14 @@ export default function BookingScreen() {
           <View style={styles.card}>
             {trip ? <ReceiptRow label="Fare per seat" value={trip.fare} /> : null}
             <ReceiptRow label="Seats" value={seats === null ? "—" : String(seats)} />
+            {feeCents > 0 ? (
+              <ReceiptRow label="Booking fee" value={formatRand(feeCents)} />
+            ) : null}
             <View style={styles.receiptDivider} />
             <View style={styles.receiptTotal}>
-              <Text style={styles.receiptTotalLabel}>Total due</Text>
+              <Text style={styles.receiptTotalLabel}>
+                {cash ? "Pay at the rank" : "Total due"}
+              </Text>
               <Text style={styles.receiptTotalValue}>{total}</Text>
             </View>
           </View>
@@ -453,13 +543,13 @@ export default function BookingScreen() {
         ) : null}
         <View style={styles.footerRow}>
           <View style={styles.footerTotal}>
-            <Text style={styles.footerTotalLabel}>Total due</Text>
+            <Text style={styles.footerTotalLabel}>{cash ? "Pay at rank" : "Total due"}</Text>
             <Text style={styles.footerTotalValue} numberOfLines={1}>
               {total}
             </Text>
           </View>
           <Button
-            label={ownership.checked ? "Confirm Booking" : "Checking ride…"}
+            label={!ownership.checked ? "Checking ride…" : cash ? "Reserve Seat" : "Confirm Booking"}
             arrow
             loading={submitting}
             disabled={blocked}
@@ -554,6 +644,52 @@ function TicketRow({
         <Text style={styles.ticketRowValue}>{value}</Text>
       )}
     </View>
+  );
+}
+
+/** One of the two ways to pay for a rank taxi seat. */
+function PayOption({
+  icon,
+  title,
+  text,
+  selected,
+  disabled = false,
+  onPress,
+}: {
+  icon: AppIconName;
+  title: string;
+  text: string;
+  selected: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  const C = useColors();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected, disabled }}
+      accessibilityLabel={title + ". " + text}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.payOption,
+        selected && styles.payOptionSelected,
+        disabled && styles.payOptionDisabled,
+        pressed && styles.pressed,
+      ]}
+    >
+      <View style={[styles.payIcon, selected && styles.payIconSelected]}>
+        <AppIcon name={icon} size={18} color={selected ? C.onLime : C.text} />
+      </View>
+      <View style={styles.flex}>
+        <Text style={styles.payTitle}>{title}</Text>
+        <Text style={styles.payText}>{text}</Text>
+      </View>
+      <View style={[styles.payRadio, selected && styles.payRadioSelected]}>
+        {selected ? <View style={styles.payRadioDot} /> : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -852,6 +988,43 @@ const useStyles = themedStyles((C, t) => ({
   },
 
   // Notice
+  // Pay online or at the rank
+  payOptions: { gap: 10 },
+  payOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 16,
+    borderRadius: Design.radius.card,
+    backgroundColor: C.surface,
+    borderWidth: 1.5,
+    borderColor: C.border,
+  },
+  payOptionSelected: { borderColor: C.primary, backgroundColor: C.limeSoft },
+  payOptionDisabled: { opacity: 0.55 },
+  payIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: C.field,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  payIconSelected: { backgroundColor: C.lime },
+  payTitle: { color: C.text, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
+  payText: { color: C.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
+  payRadio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: C.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  payRadioSelected: { borderColor: C.primary },
+  payRadioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.primary },
+
   notice: {
     marginTop: 14,
     padding: 16,

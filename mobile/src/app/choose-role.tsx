@@ -31,7 +31,7 @@ export default function ChooseRoleScreen() {
             <RoleCard
               icon="seat"
               title="Passenger"
-              text="Find and book rides"
+              text="Book taxi seats and rides"
               onPress={() => {
                 haptic.select();
                 setMode("passenger");

@@ -1,0 +1,48 @@
+name: Regression tests
+
+# The checks in scripts/ cover both apps and the taxi rank rules, so they run when either app,
+# the tests themselves or the shared install changes.
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "mobile/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/tests.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - "mobile/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Sign-in, booking, payment and driver checks, then the taxi rank rules on an in-memory
+      # Postgres built from the committed migrations.
+      - name: Run regression tests
+        run: npm test

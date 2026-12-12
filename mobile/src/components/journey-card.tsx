@@ -111,7 +111,7 @@ export function PassengerJourneyCard({
       <View style={styles.passBody}>
         <View style={styles.legs}>
           <View style={styles.leg}>
-            <Text style={styles.legCaption}>Departs</Text>
+            <Text style={styles.legCaption}>{trip.rank ? "Leaves about" : "Departs"}</Text>
             <Odometer value={formatTime(departs)} height={38} style={styles.legTime} delay={150} />
             <Text style={styles.legCity} numberOfLines={1}>
               {from}
@@ -120,7 +120,7 @@ export function PassengerJourneyCard({
           <View style={styles.legMiddle}>
             <View style={styles.legRule} />
             <View style={styles.legBadge}>
-              <AppIcon name="car" size={13} color={C.lime} />
+              <AppIcon name={trip.rank ? "taxi" : "car"} size={13} color={C.lime} />
             </View>
             <View style={styles.legRule} />
           </View>
@@ -164,7 +164,8 @@ export function PassengerJourneyCard({
               {trip.driver}
             </Text>
             <Text style={styles.passMeta} numberOfLines={1}>
-              {trip.seats} {trip.seats === 1 ? "seat" : "seats"} · {trip.amount} {due ? "due" : "paid"}
+              {trip.seats} {trip.seats === 1 ? "seat" : "seats"} · {trip.amount}{" "}
+              {trip.paymentStatus === "Paid" ? "paid" : trip.paymentMethod === "Cash" ? "cash at the rank" : "due"}
             </Text>
           </View>
           <View style={[styles.passGo, due && styles.passGoWide]}>

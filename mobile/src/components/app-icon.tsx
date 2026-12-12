@@ -64,6 +64,7 @@ const icons = {
   bolt: { ios: "bolt.fill", android: "bolt", web: "bolt" },
   heart: { ios: "heart.fill", android: "favorite", web: "favorite" },
   sos: { ios: "sos", android: "sos", web: "sos" },
+  taxi: { ios: "bus.fill", android: "airport_shuttle", web: "airport_shuttle" },
 } as const;
 export type AppIconName = keyof typeof icons;
 

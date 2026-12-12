@@ -1,21 +1,25 @@
 import "server-only";
 
-import { and, asc, desc, eq, gte, ilike, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { getDb } from "./index";
 import { withDbTransaction } from "./transaction";
 import {
   getDriverVerificationSummary,
   getVehicleVerificationSummary,
 } from "./driver-documents";
+import { completeArrivedLoads, expireDueHolds, getRankLoad, parseVirtualLoadId, searchRankDepartures } from "./ranks";
 import {
   activityLogs,
+  associations,
   bookings,
   driverDocuments,
   drivers,
   driverVehicles,
   passengers,
   payments,
+  ranks,
   safetyCases,
+  taxiRoutes,
   trips,
 } from "./schema";
 
@@ -102,10 +106,23 @@ function publicTripShape(row: {
     fareCents: row.fareCents,
     fare: money(row.fareCents),
     status: row.status,
+    /** Set on taxi loads from an association rank (see ranks.ts); null for a private ride. */
+    rank: null,
   };
 }
 
+/** Private rides and taxi-rank departures that match, soonest first. */
 export async function searchPublicTrips(input: {
+  from?: string;
+  to?: string;
+  date?: string;
+  passengers?: number;
+}) {
+  const [rides, taxis] = await Promise.all([searchPrivateRides(input), searchRankDepartures(input)]);
+  return [...taxis, ...rides].sort((a, b) => a.departureAt.localeCompare(b.departureAt));
+}
+
+async function searchPrivateRides(input: {
   from?: string;
   to?: string;
   date?: string;
@@ -117,6 +134,8 @@ export async function searchPublicTrips(input: {
   const conditions = [
     or(...PUBLIC_TRIP_STATUSES.map((status) => eq(trips.status, status))),
     sql`${trips.seatCapacity} - ${trips.seatsBooked} >= ${passengersRequested}`,
+    // Taxi loads are offered by slot through searchRankDepartures.
+    isNull(trips.routeId),
   ];
 
   if (input.from?.trim()) {
@@ -175,8 +194,12 @@ export async function searchPublicTrips(input: {
 export async function getPublicTrip(publicId: string) {
   const db = getDb();
 
+  // A taxi slot nobody has booked yet has no row; ranks.ts answers for it.
+  if (parseVirtualLoadId(publicId)) return getRankLoad(publicId);
+
   const [row] = await db
     .select({
+      routeId: trips.routeId,
       id: trips.id,
       publicId: trips.publicId,
       fromCity: trips.fromCity,
@@ -205,6 +228,7 @@ export async function getPublicTrip(publicId: string) {
     .limit(1);
 
   if (!row) return null;
+  if (row.routeId) return getRankLoad(publicId);
 
   return publicTripShape(row);
 }
@@ -257,6 +281,8 @@ export async function createPublicBooking(input: {
       .where(
         and(
           eq(trips.publicId, input.tripId),
+          // Seats on a taxi load are only given out by createRankBooking.
+          isNull(trips.routeId),
           sql`not exists (select 1 from drivers d where d.id = ${trips.driverId} and lower(trim(d.email)) = ${email})`,
           or(...PUBLIC_TRIP_STATUSES.map((status) => eq(trips.status, status))),
           gte(trips.departureAt, new Date()),
@@ -581,11 +607,27 @@ export async function getPassengerTripsByEmail(email: string) {
   const db = getDb();
   const normalized = email.trim().toLowerCase();
 
+  // Taxi trips have no driver in the app to mark them done, so they are closed once they must have arrived.
+  await completeArrivedLoads().catch((error) => console.error("Closing arrived taxi trips failed", error));
+  // A seat whose hold ran out must show as released, not as still reserved.
+  await expireDueHolds().catch((error) => console.error("Releasing expired taxi seats failed", error));
+
   const rows = await db
     .select({
       bookingId: bookings.publicId,
       bookingStatus: bookings.status,
       paymentStatus: bookings.paymentStatus,
+      paymentMethod: bookings.paymentMethod,
+      checkedInAt: bookings.checkedInAt,
+      holdExpiresAt: bookings.holdExpiresAt,
+      closedReason: bookings.closedReason,
+      movedAt: bookings.movedAt,
+      rankName: ranks.name,
+      rankAddress: ranks.address,
+      rankAssociation: associations.name,
+      vehicleRegistration: trips.vehicleRegistration,
+      departedAt: trips.departedAt,
+      arrivedAt: trips.arrivedAt,
       seats: bookings.seats,
       amountCents: bookings.amountCents,
       createdAt: bookings.createdAt,
@@ -608,12 +650,33 @@ export async function getPassengerTripsByEmail(email: string) {
     .from(bookings)
     .innerJoin(passengers, eq(bookings.passengerId, passengers.id))
     .innerJoin(trips, eq(bookings.tripId, trips.id))
+    .leftJoin(taxiRoutes, eq(trips.routeId, taxiRoutes.id))
+    .leftJoin(ranks, eq(taxiRoutes.rankId, ranks.id))
+    .leftJoin(associations, eq(taxiRoutes.associationId, associations.id))
     .where(eq(passengers.email, normalized))
     .orderBy(desc(bookings.createdAt));
 
   return rows.map((row) => ({
     id: row.bookingId,
     route: `${row.fromCity} → ${row.toCity}`,
+    paymentMethod: row.paymentMethod,
+    checkedInAt: row.checkedInAt?.toISOString() ?? null,
+    /** Taxi seats: pay by (online) or be checked in by (cash) this time, or the seat is released. */
+    holdExpiresAt: row.holdExpiresAt?.toISOString() ?? null,
+    /** Why a seat ended without travelling: "Expired", "No-show", "Passenger" or "Marshal". */
+    closedReason: row.closedReason ?? null,
+    movedAt: row.movedAt?.toISOString() ?? null,
+    /** Where to board, for a seat on a rank taxi; null for a private ride. */
+    rank: row.rankName
+      ? {
+          name: row.rankName,
+          address: row.rankAddress ?? "",
+          association: row.rankAssociation ?? "",
+          registration: row.vehicleRegistration ?? "",
+          departedAt: row.departedAt?.toISOString() ?? null,
+          arrivedAt: row.arrivedAt?.toISOString() ?? null,
+        }
+      : null,
     tripId: row.tripId,
     driver: row.driverName,
     driverProfileImageUrl:
@@ -641,6 +704,8 @@ export async function getPassengerBookingForPayment(
   const db = getDb();
   const normalized = email.trim().toLowerCase();
 
+  await expireDueHolds().catch((error) => console.error("Releasing expired taxi seats failed", error));
+
   const [row] = await db
     .select({
       bookingId: bookings.id,
@@ -649,6 +714,12 @@ export async function getPassengerBookingForPayment(
       paymentStatus: bookings.paymentStatus,
       amountCents: bookings.amountCents,
       seats: bookings.seats,
+      paymentMethod: bookings.paymentMethod,
+      bookingFeeCents: bookings.bookingFeeCents,
+      checkedInAt: bookings.checkedInAt,
+      holdExpiresAt: bookings.holdExpiresAt,
+      closedReason: bookings.closedReason,
+      movedAt: bookings.movedAt,
       passengerId: passengers.id,
       passengerName: passengers.name,
       passengerEmail: passengers.email,
@@ -657,10 +728,23 @@ export async function getPassengerBookingForPayment(
       fromCity: trips.fromCity,
       toCity: trips.toCity,
       departureAt: trips.departureAt,
+      departedAt: trips.departedAt,
+      arrivedAt: trips.arrivedAt,
+      vehicleRegistration: trips.vehicleRegistration,
+      taxiDriverName: trips.driverName,
+      rankName: ranks.name,
+      rankAddress: ranks.address,
+      rankLatitude: ranks.latitude,
+      rankLongitude: ranks.longitude,
+      rankAssociation: associations.name,
+      dropOff: taxiRoutes.dropOff,
     })
     .from(bookings)
     .innerJoin(passengers, eq(bookings.passengerId, passengers.id))
     .innerJoin(trips, eq(bookings.tripId, trips.id))
+    .leftJoin(taxiRoutes, eq(trips.routeId, taxiRoutes.id))
+    .leftJoin(ranks, eq(taxiRoutes.rankId, ranks.id))
+    .leftJoin(associations, eq(taxiRoutes.associationId, associations.id))
     .where(
       and(
         eq(bookings.publicId, bookingPublicId),
@@ -685,6 +769,34 @@ export async function getPassengerBookingForPayment(
     amountCents: row.amountCents,
     seats: row.seats,
     amount: money(row.amountCents),
+    paymentMethod: row.paymentMethod,
+    bookingFeeCents: row.bookingFeeCents,
+    bookingFee: money(row.bookingFeeCents),
+    /** The fare without the online booking fee: what a cash passenger hands the marshal. */
+    fare: money(row.amountCents - row.bookingFeeCents),
+    checkedInAt: row.checkedInAt?.toISOString() ?? null,
+    /** Taxi seats: pay by (online) or be checked in by (cash) this time, or the seat is released. */
+    holdExpiresAt: row.holdExpiresAt?.toISOString() ?? null,
+    /** Why a seat ended without travelling: "Expired", "No-show", "Passenger" or "Marshal". */
+    closedReason: row.closedReason ?? null,
+    movedAt: row.movedAt?.toISOString() ?? null,
+    /** Where to board and which taxi, for a seat on a rank taxi; null for a private ride. */
+    rank: row.rankName
+      ? {
+          name: row.rankName,
+          address: row.rankAddress ?? "",
+          association: row.rankAssociation ?? "",
+          coordinate:
+            row.rankLatitude !== null && row.rankLongitude !== null
+              ? { latitude: row.rankLatitude, longitude: row.rankLongitude }
+              : null,
+          dropOff: row.dropOff ?? "",
+          registration: row.vehicleRegistration ?? "",
+          driver: row.vehicleRegistration ? (row.taxiDriverName ?? "") : "",
+          departedAt: row.departedAt?.toISOString() ?? null,
+          arrivedAt: row.arrivedAt?.toISOString() ?? null,
+        }
+      : null,
     passenger: {
       id: row.passengerId,
       name: row.passengerName,
@@ -716,6 +828,10 @@ export async function createPendingMobilePayment(input: {
     const [booking] = await db.select().from(bookings)
       .where(eq(bookings.id, input.bookingDatabaseId)).for("update");
     if (!booking || booking.status !== "Awaiting payment" || booking.paymentStatus !== "Pending") {
+      throw new Error("BOOKING_CLOSED");
+    }
+    // A taxi seat must be paid for inside its hold: no new checkout once the time is up.
+    if (booking.holdExpiresAt && booking.holdExpiresAt.getTime() <= Date.now()) {
       throw new Error("BOOKING_CLOSED");
     }
 
@@ -758,6 +874,7 @@ export async function getMobilePayment(reference: string) {
       bookingPublicId: bookings.publicId,
       bookingStatus: bookings.status,
       paymentStatus: bookings.paymentStatus,
+      holdExpiresAt: bookings.holdExpiresAt,
       seats: bookings.seats,
       passengerName: passengers.name,
       passengerEmail: passengers.email,
@@ -808,9 +925,17 @@ export async function settleMobilePayment(
       .where(eq(bookings.id, payment.bookingId))
       .returning();
 
+    // The money arrived after the seat had gone back on sale (the hold ran out, or it was
+    // cancelled). The seat is not taken back silently: someone must rebook or refund.
+    const late = !duplicate && booking?.status === "Cancelled";
+
     await tx.insert(activityLogs).values({
-      eventType: duplicate ? "payment_duplicate" : "payment_settled",
-      title: duplicate ? "Duplicate payment needs refund" : "Payment settled",
+      eventType: duplicate ? "payment_duplicate" : late ? "payment_needs_resolution" : "payment_settled",
+      title: duplicate
+        ? "Duplicate payment needs refund"
+        : late
+          ? "Paid after the seat was released: rebook or refund"
+          : "Payment settled",
       detail: `${payment.publicId} · ${money(payment.amountCents)}`,
       metadata: {
         paymentId: payment.id,
@@ -2070,17 +2195,45 @@ export async function getMobileNotificationsByEmail(email: string) {
   }[] = [];
 
   for (const trip of passengerTrips.slice(0, 15)) {
+    const rank = trip.rank;
+    // A seat on a rank taxi: say where the taxi is in its day at the rank.
+    const taxiTitle = !rank
+      ? null
+      : trip.bookingStatus === "Cancelled" && trip.closedReason === "Expired"
+        ? trip.paymentMethod === "Cash"
+          ? "Taxi seat released: check-in time passed"
+          : "Taxi seat released: not paid in time"
+        : trip.bookingStatus === "Cancelled" || trip.tripStatus === "Cancelled"
+        ? "Taxi seat released"
+        : trip.bookingStatus === "Missed"
+          ? "You missed your taxi"
+          : trip.tripStatus === "Completed"
+            ? "Trip completed"
+            : trip.tripStatus === "In progress"
+              ? "Your taxi has left the rank"
+              : trip.movedAt && !rank.registration
+                ? "Your seat moved to the next taxi"
+              : trip.tripStatus === "Boarding"
+                ? "Your taxi is loading now"
+                : rank.registration
+                  ? `Your taxi is ${rank.registration}`
+                  : trip.paymentStatus === "Paid"
+                    ? "Taxi seat confirmed"
+                    : trip.paymentMethod === "Cash"
+                      ? "Seat reserved: pay at the rank"
+                      : "Taxi seat awaiting payment";
     const title =
-      trip.tripStatus === "Completed"
+      taxiTitle ??
+      (trip.tripStatus === "Completed"
         ? "Trip completed"
         : trip.paymentStatus === "Paid"
           ? "Ride confirmed"
-          : "Booking awaiting payment";
+          : "Booking awaiting payment");
     notifications.push({
       id: `trip-${trip.id}`,
       kind: "trip",
       title,
-      text: `${trip.route} · ${trip.driver}`,
+      text: `${trip.route} · ${rank ? rank.name : trip.driver}`,
       createdAt: trip.createdAt,
     });
   }

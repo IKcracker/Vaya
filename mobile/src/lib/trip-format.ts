@@ -23,6 +23,12 @@ export function splitRoute(route: string): [string, string | null] {
 }
 
 export function liveStatus(trip: PassengerTrip, now: number) {
+  if (trip.rank) {
+    // A rank taxi leaves when full: it is "live" while it loads and once the marshal sends it off.
+    if (["Cancelled", "Missed", "Completed"].includes(trip.bookingStatus)) return null;
+    if (trip.tripStatus === "In progress") return "On the road";
+    return trip.tripStatus === "Boarding" ? "Loading now" : null;
+  }
   if (trip.tripStatus === "Boarding") return "Boarding now";
   if (trip.tripStatus === "On schedule" && new Date(trip.departureAt).getTime() <= now) return "On the road";
   return null;

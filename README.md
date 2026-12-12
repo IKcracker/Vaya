@@ -141,6 +141,47 @@ Run the authentication regression checks from the repository root:
 node --test scripts/mobile-auth.test.cjs
 ```
 
+## Long-distance taxi ranks
+
+Vaya also sells seats on long-distance taxis that load at a rank and leave when full. This runs next to the private rides: both appear in the same search.
+
+How it is set up (admin dashboard, **Taxi ranks**):
+
+1. Add the **association**, then its **rank** (name, town, address and, if known, map position).
+2. Add a **route** from the rank: destination, fare, online booking fee per seat, seats per taxi, **taxis a day**, first and last taxi, minutes between taxis and trip time.
+3. Add a **marshal** by the email they use in the app. They sign up in the app as usual; a "Rank marshal" entry then appears on their profile.
+4. Turn **Taxi seat sales** on at the top of the page. Sales are off until an admin turns them on, and can be paused again at any time.
+
+How it works:
+
+- A route offers a taxi for each time slot between its first and last taxi. A slot only becomes a real taxi (`TX-…`) when its first seat is booked. When a taxi fills, the next booking for that slot opens a second taxi.
+- The time on a taxi is an estimate. The marshal updates it ("leaving in 20 min") and it stays bookable until the marshal sends it off.
+- Passengers either **pay online** (fare plus the booking fee, through PayFast) or **reserve to pay cash at the rank** (fare only). The ticket screen shows the booking code, the rank and, once assigned, the taxi's number plate.
+- The marshal assigns the taxi, checks passengers in by booking code (taking cash where it is owed), counts walk-up passengers and marks the taxi as left.
+- A taxi trip closes itself once its trip time has passed. Only a marshal's "Taxi has arrived" records an arrival; a trip closed by time alone shows as "Trip closed", not "Arrived".
+
+Rules that keep the app from promising what the rank cannot deliver:
+
+- **Taxi supply.** Bookings never open more taxis on a day than the route's **taxis a day**. Once that many taxis are in use, the remaining times show as sold out. **Set a date** on a route gives one date its own number of taxis or closes it (strike, holiday). A route with 0 taxis a day sells nothing. Taxis a marshal opens at the rank count as in use.
+- **Seat deadlines.** An online booking must be paid within 15 minutes. A cash reservation must be checked in 20 minutes before the taxi's leaving time (or within 15 minutes of booking when the taxi is already loading). The ticket shows the deadline. After it, the seat goes back on sale and the ticket shows "Seat expired". If the marshal moves the leaving time later, deadlines move later too; an earlier time never shortens them.
+- **Cash limits.** A cash reservation holds at most 4 seats, and a passenger can have at most 2 unpaid cash reservations at a time.
+- **Leaving early.** When a marshal sends a taxi off before a booked passenger is late, that passenger is moved to the next taxi for the same time (one is opened if needed) and keeps their deadline. A passenger who is late is released if unpaid, or marked `Missed` if paid, for an administrator to rebook or refund.
+- **Late money.** A payment that arrives after its seat was released does not take the seat back. It is logged as "Paid after the seat was released: rebook or refund" for an administrator.
+- **Pausing.** Pausing sales, an association or a route stops new bookings only. Existing tickets, payment notifications and the marshal's screens keep working.
+- **Records.** Check-ins, cash received, walk-ups, leaving-time changes, moves and releases are written to the activity log with the marshal who did them.
+
+Expired seats are released whenever someone searches, opens a ticket or opens a rank screen. To release them on a timer as well, have a scheduler call `GET /api/cron/rank-jobs` every minute or so with `Authorization: Bearer <CRON_SECRET>` (Vercel Cron sends this header itself once `CRON_SECRET` is set; frequent schedules need a paid Vercel plan).
+
+Code: `web/lib/db/ranks.ts` (booking, marshal and admin logic), `web/app/api/mobile/marshal`, `web/app/api/admin/ranks` and `web/app/api/cron/rank-jobs` (routes), and in the app `ticket/[id]`, `rank-marshal` and `rank-load/[id]`. The tables come from migrations `0005_taxi_ranks` and `0006_rank_supply_and_holds`; run `npm run db:migrate` in `web/` before deploying this code.
+
+Run every regression check, including the taxi rank rules, from the repository root:
+
+```bash
+npm test
+```
+
+The rank rules (`scripts/rank-rules.test.mts`) run the real data layer against an in-memory Postgres built from the committed migrations. They use one connection, so they do not prove what happens when two bookings race for the last seat; that needs a real Postgres.
+
 ## Mobile payments
 
 Vaya checkout uses [PayFast](https://payfast.io) through the Next.js backend. Merchant credentials and the passphrase stay on the server; the Expo app never sees them, and passengers enter card or bank details only on PayFast's hosted page.
