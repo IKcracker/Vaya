@@ -21,6 +21,35 @@ export type PublicTrip = {
   fareCents: number;
   fare: string;
   status: string;
+  /** Set when this is a seat on a taxi from a rank; absent or null for a private ride. */
+  rank?: RankDeparture | null;
+};
+
+/** A taxi loading at a rank: it leaves when full, so `departureAt` on the trip is an estimate. */
+export type RankDeparture = {
+  routeId: string;
+  association: string;
+  name: string;
+  city: string;
+  address: string;
+  coordinate: { latitude: number; longitude: number } | null;
+  dropOff: string;
+  /** Which taxi of the time slot this is; null until the first seat is booked. */
+  loadNumber: number | null;
+  slotAt: string;
+  bookingFeeCents: number;
+  bookingFee: string;
+  durationMinutes: number;
+  /** The taxi is at the rank taking passengers now. */
+  loading: boolean;
+  taxi: { registration: string; driver: string } | null;
+  departedAt: string | null;
+  /** If booked now: minutes to pay online before the seat is released. */
+  payWithinMinutes?: number;
+  /** If reserved now to pay cash: be checked in at the rank by this time. Null once the taxi has left. */
+  cashCheckInBy?: string | null;
+  /** The most seats one cash reservation can hold. */
+  cashMaxSeats?: number;
 };
 
 

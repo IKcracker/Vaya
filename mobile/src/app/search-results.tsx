@@ -36,6 +36,8 @@ import {
 } from "@/lib/api";
 
 type SortBy = "time" | "price" | "seats" | "near";
+/** Which kind of trip to list when a route has both rank taxis and private rides. */
+type Kind = "all" | "taxi" | "ride";
 
 /** Within this distance a ride's departure town counts as "near you". */
 const NEAR_KM = 25;
@@ -97,6 +99,7 @@ export default function SearchResultsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(false);
   const [sortBy, setSortBy] = useState<SortBy>("time");
+  const [kindChoice, setKindChoice] = useState<Kind>("all");
   // Where the person is, when another screen has already located them (no prompt here).
   const here = useCurrentCity();
   const coords = here.coords;
@@ -164,8 +167,13 @@ export default function SearchResultsScreen() {
     ),
   );
 
+  const taxiCount = useMemo(() => trips.filter((trip) => trip.rank).length, [trips]);
+  const mixed = taxiCount > 0 && taxiCount < trips.length;
+  const kind: Kind = mixed ? kindChoice : "all";
   const sortedTrips = useMemo(() => {
-    const copy = [...trips];
+    const copy = trips.filter((trip) =>
+      kind === "all" ? true : kind === "taxi" ? Boolean(trip.rank) : !trip.rank,
+    );
     if (sort === "price")
       return copy.sort((a, b) => a.fareCents - b.fareCents);
     if (sort === "seats")
@@ -182,7 +190,7 @@ export default function SearchResultsScreen() {
       });
     }
     return copy.sort(byDeparture);
-  }, [coords, sort, trips]);
+  }, [coords, kind, sort, trips]);
 
   const sortOptions: { value: SortBy; label: string }[] = [
     { value: "time", label: "Earliest" },
@@ -202,7 +210,7 @@ export default function SearchResultsScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
         <ScreenHeader
-          title="Available rides"
+          title={taxiCount && !mixed ? "Taxis leaving" : "Available trips"}
           fallback="/search"
           right={
             <IconButton
@@ -280,14 +288,24 @@ export default function SearchResultsScreen() {
               {loading
                 ? "Finding your ride"
                 : error
-                  ? "Available rides"
+                  ? "Available trips"
                   : sortedTrips.length +
-                    (sortedTrips.length === 1
-                      ? " ride available"
-                      : " rides available")}
+                    (kind === "ride" || taxiCount === 0
+                      ? sortedTrips.length === 1
+                        ? " ride available"
+                        : " rides available"
+                      : kind === "taxi" || !mixed
+                        ? sortedTrips.length === 1
+                          ? " taxi time"
+                          : " taxi times"
+                        : sortedTrips.length === 1
+                          ? " departure"
+                          : " departures")}
             </Text>
             <Text style={styles.subtitle}>
-              Choose the journey that suits you.
+              {taxiCount && kind !== "ride"
+                ? "Taxis leave when full, so times are a guide. Booking holds your seat."
+                : "Choose the journey that suits you."}
             </Text>
           </View>
           <Pressable
@@ -340,6 +358,27 @@ export default function SearchResultsScreen() {
             style={styles.filtersScroll}
             contentContainerStyle={styles.filters}
           >
+            {mixed
+              ? (
+                  [
+                    { value: "all", label: "All" },
+                    { value: "taxi", label: "Taxis" },
+                    { value: "ride", label: "Private rides" },
+                  ] as const
+                ).map((option) => (
+                  <Chip
+                    key={option.value}
+                    label={option.label}
+                    icon={option.value === "taxi" ? "taxi" : option.value === "ride" ? "car" : undefined}
+                    selected={kind === option.value}
+                    onPress={() => {
+                      if (kind !== option.value) haptic.select();
+                      setKindChoice(option.value);
+                    }}
+                  />
+                ))
+              : null}
+            {mixed ? <View style={styles.filterRule} /> : null}
             {sortOptions.map((option) => (
               <Chip
                 key={option.value}
@@ -358,7 +397,7 @@ export default function SearchResultsScreen() {
         {loading ? (
           <View
             accessible
-            accessibilityLabel="Searching for rides. Checking departures for your route."
+            accessibilityLabel="Searching for taxis and rides. Checking departures for your route."
           >
             {[0, 1, 2].map((slot) => (
               <View key={slot} style={styles.card}>
@@ -385,7 +424,7 @@ export default function SearchResultsScreen() {
             <View style={styles.emptyIcon}>
               <AppIcon name="offline" size={21} color={C.primaryDark} />
             </View>
-            <Text style={styles.emptyTitle}>We couldn’t load rides</Text>
+            <Text style={styles.emptyTitle}>We couldn’t load departures</Text>
             <Text style={styles.emptyText}>{error}</Text>
             <Pressable
               accessibilityRole="button"
@@ -404,10 +443,10 @@ export default function SearchResultsScreen() {
             <View style={styles.emptyIcon}>
               <AppIcon name="car" size={21} color={C.primaryDark} />
             </View>
-            <Text style={styles.emptyTitle}>No rides just yet</Text>
+            <Text style={styles.emptyTitle}>Nothing on this route yet</Text>
             <Text style={styles.emptyText}>
-              Try another date or a nearby departure city. New rides appear as
-              drivers publish them.
+              Try another date or a nearby departure town. Taxi routes are added
+              as associations join Vaya, and rides as drivers publish them.
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -432,21 +471,41 @@ export default function SearchResultsScreen() {
               : null;
             const km = distanceToTown(trip.from, coords);
             const near = km !== null && km <= NEAR_KM;
+            // A taxi from a rank: it leaves when full, so its time is an estimate.
+            const rank = trip.rank ?? null;
+            const filled = trip.seatCapacity
+              ? Math.min(1, trip.seatsBooked / trip.seatCapacity)
+              : 0;
             return (
               <Animated.View key={trip.id} entering={enter(3 + Math.min(index, 5))}>
                 <PressableScale
                   scaleTo={0.98}
                   accessibilityRole="button"
                   accessibilityLabel={
-                    departure.time +
-                    ", " +
-                    trip.from +
-                    " to " +
-                    trip.to +
-                    ", " +
-                    trip.fare +
-                    " per seat, with " +
-                    trip.driver.name
+                    rank
+                      ? "Taxi, leaves when full, about " +
+                        departure.time +
+                        ", " +
+                        trip.from +
+                        " to " +
+                        trip.to +
+                        ", " +
+                        trip.fare +
+                        " per seat, " +
+                        trip.seatsBooked +
+                        " of " +
+                        trip.seatCapacity +
+                        " seats taken, from " +
+                        rank.name
+                      : departure.time +
+                        ", " +
+                        trip.from +
+                        " to " +
+                        trip.to +
+                        ", " +
+                        trip.fare +
+                        " per seat, with " +
+                        trip.driver.name
                   }
                   onPress={() =>
                     router.push({
@@ -465,7 +524,12 @@ export default function SearchResultsScreen() {
                         delay={260 + Math.min(index, 5) * 90}
                         stagger={30}
                       />
-                      <Text style={styles.departureDay}>{departure.day}</Text>
+                      <Text style={styles.departureDay}>
+                        {rank
+                          ? departure.day +
+                            (rank.loading ? " · loading now" : " · about this time")
+                          : departure.day}
+                      </Text>
                     </View>
                     <View style={styles.priceWrap}>
                       <Text style={styles.price} numberOfLines={1}>
@@ -474,10 +538,13 @@ export default function SearchResultsScreen() {
                       </Text>
                       <View style={styles.badgeWrap}>
                         <Badge
+                          tone={rank?.loading ? "ink" : "lime"}
                           label={
-                            trip.availableSeats +
-                            (trip.availableSeats === 1 ? " seat" : " seats") +
-                            " left"
+                            rank?.loading
+                              ? "Loading now"
+                              : trip.availableSeats +
+                                (trip.availableSeats === 1 ? " seat" : " seats") +
+                                " left"
                           }
                         />
                       </View>
@@ -519,9 +586,26 @@ export default function SearchResultsScreen() {
                       </Text>
                     </View>
                   </View>
+                  {rank ? (
+                    <View style={styles.fill}>
+                      <View style={styles.fillTrack}>
+                        <View
+                          style={[styles.fillBar, { width: `${Math.round(filled * 100)}%` }]}
+                        />
+                      </View>
+                      <Text style={styles.fillText} numberOfLines={1}>
+                        <Text style={styles.fillCount}>
+                          {trip.seatsBooked + " of " + trip.seatCapacity}
+                        </Text>
+                        {" seats taken · leaves when full"}
+                      </Text>
+                    </View>
+                  ) : null}
                   <View style={styles.driverRow}>
                     <View style={styles.avatar}>
-                      {imageUrl ? (
+                      {rank ? (
+                        <AppIcon name="taxi" size={20} color={C.primaryDark} />
+                      ) : imageUrl ? (
                         <Image
                           source={{ uri: imageUrl }}
                           style={styles.avatarImage}
@@ -535,14 +619,16 @@ export default function SearchResultsScreen() {
                     </View>
                     <View style={styles.flex}>
                       <Text numberOfLines={1} style={styles.name}>
-                        {trip.driver.name}
+                        {rank ? rank.name : trip.driver.name}
                       </Text>
                       <View style={styles.verification}>
-                        {trip.driver.verified ? (
+                        {!rank && trip.driver.verified ? (
                           <AppIcon name="verified" size={13} color={C.primary} />
                         ) : null}
                         <Text style={styles.driverMeta} numberOfLines={1}>
-                          {(trip.driver.verified
+                          {rank
+                            ? "Taxi · " + rank.association
+                            : (trip.driver.verified
                             ? "Verified driver"
                             : "Verification pending") +
                             " · " +
@@ -707,6 +793,18 @@ const useStyles = themedStyles((C, t) => ({
     letterSpacing: 0,
   },
   badgeWrap: { alignItems: "flex-end" },
+  filterRule: { width: 1, alignSelf: "stretch", marginVertical: 8, backgroundColor: C.border },
+  // How full a rank taxi is: it leaves when the bar is full.
+  fill: { marginTop: 14, gap: 7 },
+  fillTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: C.field,
+    overflow: "hidden",
+  },
+  fillBar: { height: 6, borderRadius: 3, backgroundColor: C.primary },
+  fillText: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  fillCount: { color: C.text, fontWeight: "800" },
   route: { marginTop: 16 },
   stop: { flexDirection: "row", alignItems: "center", gap: 12 },
   stopMarker: { width: 13, alignItems: "center" },

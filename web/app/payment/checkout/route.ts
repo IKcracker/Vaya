@@ -55,6 +55,10 @@ export async function GET(request: Request) {
     return message(409, "Already paid", "This booking is already paid. Return to the Vaya app to see your trip.");
   }
 
+  if (payment.holdExpiresAt && payment.holdExpiresAt.getTime() <= Date.now()) {
+    return message(410, "Your time to pay has run out", "The seat was held for a short time and has been released. Return to the Vaya app and book again.");
+  }
+
   if (
     payment.status !== "Pending" ||
     payment.bookingStatus !== "Awaiting payment"

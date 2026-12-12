@@ -154,6 +154,8 @@ function PassengerTripsScreen() {
       router.push({ pathname: "/trip-progress/[id]", params: { id: trip.tripId } });
     else if (state.target === "completed")
       router.push({ pathname: "/trip-completed/[id]", params: { id: trip.tripId } });
+    else if (state.target === "ticket")
+      router.push({ pathname: "/ticket/[id]", params: { id: trip.id } });
     else router.push({ pathname: "/payment/[id]", params: { id: trip.id } });
   };
 
@@ -430,7 +432,7 @@ function BookingCard({ trip, onPress }: { trip: PassengerTrip; onPress: () => vo
         <View style={styles.flex}>
           <Text style={styles.driver} numberOfLines={1}>{trip.driver}</Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {trip.seats} seat{trip.seats === 1 ? "" : "s"} · {trip.tripStatus}
+            {trip.seats} seat{trip.seats === 1 ? "" : "s"} · {trip.rank ? trip.rank.name : trip.tripStatus}
           </Text>
         </View>
         <Text style={styles.amount}>{trip.amount}</Text>

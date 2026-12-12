@@ -15,7 +15,7 @@ import { ScrollView, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { fetchMobileDriver, MobileDriver } from "@/lib/auth";
+import { fetchMarshalProfile, fetchMobileDriver, MobileDriver, type MarshalProfile } from "@/lib/auth";
 import { API_URL } from "@/lib/api";
 import { usePassengerAuth } from "@/providers/passenger-auth-provider";
 
@@ -50,10 +50,19 @@ function PassengerProfileScreen() {
   const { setMode } = useTravelMode();
   const { loading, session, user, passenger, signOut } = usePassengerAuth();
   const [driver, setDriver] = useState<MobileDriver | null>(null);
+  // Set when this account loads taxis at a rank for an association.
+  const [marshal, setMarshal] = useState<MarshalProfile | null>(null);
   useFocusEffect(
     useCallback(() => {
       if (!session) return;
       let active = true;
+      fetchMarshalProfile(session)
+        .then((r) => {
+          if (active) setMarshal(r.marshal);
+        })
+        .catch(() => {
+          if (active) setMarshal(null);
+        });
       fetchMobileDriver(session)
         .then((r) => {
           if (active) setDriver(r.driver);
@@ -166,6 +175,24 @@ function PassengerProfileScreen() {
             <Text style={styles.editText}>Edit Profile</Text>
           </PressableScale>
         </Animated.View>
+
+        {marshal ? (
+          <Animated.View entering={enter(2)}>
+            <Text style={styles.groupLabel}>Taxi rank</Text>
+            <View style={styles.group}>
+              <MenuRow
+                item={{
+                  icon: "taxi",
+                  title: "Rank marshal",
+                  subtitle: marshal.association,
+                  href: "/rank-marshal",
+                }}
+                onPress={() => router.push("/rank-marshal")}
+                last
+              />
+            </View>
+          </Animated.View>
+        ) : null}
 
         <Animated.View entering={enter(2)}>
           <Text style={styles.groupLabel}>Account</Text>

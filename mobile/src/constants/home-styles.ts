@@ -99,6 +99,17 @@ function makeHomeStyles(p: Palette) {
     ticketDriverRow: { flexDirection: "row", alignItems: "center", gap: 4 },
     ticketDriver: { flexShrink: 1, color: p.text, fontSize: 14.5, fontWeight: "700" },
     ticketVehicle: { color: p.muted, fontSize: 12, marginTop: 1 },
+    // A rank taxi has no driver photo: a taxi tile stands in for the avatar.
+    ticketTaxi: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: p.accentSoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    ticketFill: { width: 54, height: 5, borderRadius: 3, backgroundColor: p.lineStrong, overflow: "hidden" },
+    ticketFillBar: { height: 5, borderRadius: 3, backgroundColor: p.mark },
     ticketPrice: { alignItems: "flex-end" },
     ticketFare: { color: p.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.5, fontVariant: ["tabular-nums"] },
     ticketPer: { color: p.faint, fontSize: 11 },

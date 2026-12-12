@@ -393,7 +393,12 @@ export default function PaymentScreen() {
             <Button
               label="View my trip"
               arrow
-              onPress={() => router.replace({ pathname: "/trip-progress/[id]", params: { id: booking.trip.id } })}
+              onPress={() =>
+                // A rank taxi seat has a boarding ticket; a ride with a driver is followed live.
+                booking.rank
+                  ? router.replace({ pathname: "/ticket/[id]", params: { id: booking.id } })
+                  : router.replace({ pathname: "/trip-progress/[id]", params: { id: booking.trip.id } })
+              }
               style={styles.successButton}
             />
             <TextLink label="All my trips" onPress={() => router.replace("/trips")} />

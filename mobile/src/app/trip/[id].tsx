@@ -187,9 +187,13 @@ export default function TripDetailScreen() {
           : "Continue · " + total;
   const bookable = !blocked && !ownership.owned && mode !== "driver";
   const colour = vehicleDetail(trip, "vehicleColor");
+  // A taxi from a rank leaves when full: its time is an estimate and the association runs it.
+  const rank = trip.rank ?? null;
+  const host = rank ? rank.association : trip.driver.name;
   const departs = new Date(trip.departureAt).getTime();
-  // Arrival is an estimate: departure plus the road route's driving time.
-  const arrives = route ? departs + route.durationMinutes * 60_000 : null;
+  // Arrival is an estimate: departure plus the association's own travel time, or the road route's.
+  const travelMinutes = rank?.durationMinutes ?? route?.durationMinutes ?? null;
+  const arrives = travelMinutes ? departs + travelMinutes * 60_000 : null;
   const seatIcons = Math.max(0, Math.min(trip.seatCapacity, MAX_SEAT_ICONS));
   const freeIcons = Math.max(0, Math.min(trip.availableSeats, seatIcons));
 
@@ -209,7 +213,7 @@ export default function TripDetailScreen() {
         " · " +
         total
       }
-      status={ownership.owned ? "Your ride" : trip.status}
+      status={ownership.owned ? "Your ride" : rank?.loading ? "Loading now" : trip.status}
       driver={ownership.owned}
       footer={
         ownership.error ? (
@@ -269,13 +273,16 @@ export default function TripDetailScreen() {
         </View>
         <View style={styles.legs}>
           <View style={styles.leg}>
-            <Text style={styles.legLabel}>Departs</Text>
+            <Text style={styles.legLabel}>{rank ? "Leaves about" : "Departs"}</Text>
             <Odometer
               value={formatTime(departs)}
               height={34}
               style={styles.legTime}
               delay={200}
-              accessibilityLabel={"Departs " + formatDeparture(trip.departureAt)}
+              accessibilityLabel={
+                (rank ? "Leaves when full, about " : "Departs ") +
+                formatDeparture(trip.departureAt)
+              }
             />
             <Text style={styles.legCity} numberOfLines={2}>
               {trip.from}
@@ -296,7 +303,7 @@ export default function TripDetailScreen() {
               <RouteDot kind="destination" />
             </View>
             <Text style={styles.legDuration} numberOfLines={1}>
-              {route ? formatDuration(route.durationMinutes) : " "}
+              {travelMinutes ? formatDuration(travelMinutes) : " "}
             </Text>
           </View>
           <View style={[styles.leg, styles.legEnd]}>
@@ -311,7 +318,7 @@ export default function TripDetailScreen() {
                   "Arrives about " +
                   formatTime(arrives) +
                   ", " +
-                  formatDuration(route?.durationMinutes ?? 0)
+                  formatDuration(travelMinutes ?? 0)
                 }
               />
             ) : (
@@ -324,6 +331,27 @@ export default function TripDetailScreen() {
         </View>
       </Animated.View>
 
+      {rank ? (
+        <Animated.View entering={enter(1)} style={[styles.safety, styles.gap]}>
+          <View style={styles.safetyIcon}>
+            <AppIcon name="clock" size={18} color={C.primary} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.safetyTitle}>
+              {rank.loading ? "Loading at the rank now" : "Leaves when full"}
+            </Text>
+            <Text style={styles.safetyText}>
+              {trip.seatsBooked +
+                " of " +
+                trip.seatCapacity +
+                " seats are taken. The taxi leaves as soon as it is full, around " +
+                formatTime(departs) +
+                ". Booking holds your seat."}
+            </Text>
+          </View>
+        </Animated.View>
+      ) : null}
+
       {/* Driver and vehicle */}
       <Animated.View entering={enter(1)} style={[styles.card, styles.gap]}>
         <View style={styles.driverRow}>
@@ -333,7 +361,7 @@ export default function TripDetailScreen() {
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              <Text style={styles.avatarText}>{initials(trip.driver.name)}</Text>
+              <Text style={styles.avatarText}>{initials(host)}</Text>
               {trip.driver.profileImageUrl ? (
                 <Image
                   source={{ uri: `${API_URL}${trip.driver.profileImageUrl}` }}
@@ -344,35 +372,47 @@ export default function TripDetailScreen() {
             </View>
           </View>
           <View style={styles.flex}>
-            <Text style={styles.kicker}>Your driver</Text>
+            <Text style={styles.kicker}>{rank ? "Taxi association" : "Your driver"}</Text>
             <View style={styles.nameRow}>
-              <Text style={styles.driverName} numberOfLines={1}>
-                {trip.driver.name}
+              <Text style={styles.driverName} numberOfLines={rank ? 2 : 1}>
+                {host}
               </Text>
-              {trip.driver.verified ? (
+              {!rank && trip.driver.verified ? (
                 <AppIcon name="verified" size={17} color={C.primary} />
               ) : null}
             </View>
             <View style={styles.driverBadge}>
               <Badge
                 label={
-                  trip.driver.verified ? "Verified driver" : "Verification pending"
+                  rank
+                    ? "Rank taxi"
+                    : trip.driver.verified
+                      ? "Verified driver"
+                      : "Verification pending"
                 }
-                tone={trip.driver.verified ? "lime" : "neutral"}
+                tone={rank || trip.driver.verified ? "lime" : "neutral"}
               />
             </View>
           </View>
         </View>
         <View style={styles.infoRow}>
           <View style={styles.infoIcon}>
-            <AppIcon name="car" size={18} color={C.text} />
+            <AppIcon name={rank ? "taxi" : "car"} size={18} color={C.text} />
           </View>
           <View style={styles.flex}>
             <Text style={styles.infoTitle} numberOfLines={2}>
-              {trip.driver.vehicle}
+              {rank?.taxi
+                ? trip.driver.vehicle + " · " + rank.taxi.registration
+                : trip.driver.vehicle}
             </Text>
             <Text style={styles.infoMeta} numberOfLines={1}>
-              {colour || "Vehicle"}
+              {rank
+                ? rank.taxi
+                  ? rank.taxi.driver
+                    ? "Driver: " + rank.taxi.driver
+                    : "Your taxi"
+                  : "Your taxi is assigned at the rank"
+                : colour || "Vehicle"}
             </Text>
           </View>
         </View>
@@ -381,12 +421,27 @@ export default function TripDetailScreen() {
             <AppIcon name="pin" size={18} color={C.primary} />
           </View>
           <View style={styles.flex}>
-            <Text style={styles.infoTitle} numberOfLines={1}>
-              {trip.driver.location || "Not provided"}
+            <Text style={styles.infoTitle} numberOfLines={rank ? 2 : 1}>
+              {rank ? rank.name : trip.driver.location || "Not provided"}
             </Text>
-            <Text style={styles.infoMeta}>Driver area</Text>
+            <Text style={styles.infoMeta} numberOfLines={2}>
+              {rank ? "Board at " + (rank.address || rank.city) : "Driver area"}
+            </Text>
           </View>
         </View>
+        {rank?.dropOff ? (
+          <View style={styles.infoRow}>
+            <View style={styles.infoIcon}>
+              <AppIcon name="road" size={18} color={C.text} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.infoTitle} numberOfLines={2}>
+                {rank.dropOff}
+              </Text>
+              <Text style={styles.infoMeta}>Drop-off</Text>
+            </View>
+          </View>
+        ) : null}
       </Animated.View>
 
       {/* Seats left and fare */}
@@ -436,9 +491,13 @@ export default function TripDetailScreen() {
           <AppIcon name="shield" size={18} color={C.primary} />
         </View>
         <View style={styles.flex}>
-          <Text style={styles.safetyTitle}>Safe ride</Text>
+          <Text style={styles.safetyTitle}>{rank ? "At the rank" : "Safe ride"}</Text>
           <Text style={styles.safetyText}>
-            Driver and vehicle verification are checked before booking.
+            {rank
+              ? "Pay online now, or in cash when you board. Show your booking code to the queue marshal at " +
+                rank.name +
+                "."
+              : "Driver and vehicle verification are checked before booking."}
           </Text>
         </View>
       </Animated.View>

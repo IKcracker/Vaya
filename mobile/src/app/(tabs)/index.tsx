@@ -1,12 +1,12 @@
 import { PassengerHome } from "@/components/passenger-home";
 import { useTravelMode } from "@/providers/travel-mode-provider";
-import { isUpcomingBooking } from "@/lib/trip-state";
+import { describeBooking, isUpcomingBooking } from "@/lib/trip-state";
 import DriverDashboard from "./explore";
 import { useHomeStyles } from "@/constants/home-styles";
 import { router, useFocusEffect } from "expo-router";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { fetchPassengerTrips, PassengerTrip } from "@/lib/auth";
+import { fetchMarshalProfile, fetchPassengerTrips, PassengerTrip, type MarshalProfile } from "@/lib/auth";
 import {
   API_URL,
   getRoutePreview,
@@ -35,6 +35,25 @@ function PassengerHomeScreen() {
   const [tripsError, setTripsError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [loadedSession, setLoadedSession] = useState<string | null>(null);
+  // Whether this account loads taxis at a rank, and for which session that was checked.
+  const [marshal, setMarshal] = useState<{ session: string; profile: MarshalProfile | null } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!session) return;
+      let active = true;
+      fetchMarshalProfile(session)
+        .then((response) => {
+          if (active) setMarshal({ session, profile: response.marshal });
+        })
+        .catch(() => {
+          // Older servers have no rank screens: simply show no shortcut.
+          if (active) setMarshal({ session, profile: null });
+        });
+      return () => {
+        active = false;
+      };
+    }, [session]),
+  );
   useFocusEffect(
     useCallback(
       () => {
@@ -201,6 +220,7 @@ function PassengerHomeScreen() {
     <SafeAreaView style={styles.safe} edges={["left", "right"]}>
       <PassengerHome
         signedIn={Boolean(session)}
+        marshal={session && marshal?.session === session ? marshal.profile : null}
         authLoading={loading}
         name={displayName}
         departureCity={defaultFrom}
@@ -217,9 +237,11 @@ function PassengerHomeScreen() {
         onNavigate={(destination) => router.push(destination)}
         onOpenRide={(id) => router.push({ pathname: "/trip/[id]", params: { id, passengers: "1" } })}
         onOpenRoute={(from, to) => router.push({ pathname: "/search-results", params: { from, to, date: "", passengers: "1" } })}
-        onOpenBooking={(booking) => booking.paymentStatus === "Paid"
-          ? router.push({ pathname: "/trip-progress/[id]", params: { id: booking.tripId } })
-          : router.push({ pathname: "/payment/[id]", params: { id: booking.id } })}
+        onOpenBooking={(booking) => booking.rank && describeBooking(booking).target === "ticket"
+          ? router.push({ pathname: "/ticket/[id]", params: { id: booking.id } })
+          : booking.paymentStatus === "Paid"
+            ? router.push({ pathname: "/trip-progress/[id]", params: { id: booking.tripId } })
+            : router.push({ pathname: "/payment/[id]", params: { id: booking.id } })}
       />
     </SafeAreaView>
   );

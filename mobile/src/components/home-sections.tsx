@@ -66,7 +66,7 @@ export function WeekGlance({
       <Animated.View entering={enter(step)} style={styles.glanceCard}>
         <View style={styles.glanceHead}>
           <View style={styles.flex}>
-            <Text style={styles.glanceLabel}>Rides leaving</Text>
+            <Text style={styles.glanceLabel}>Departures</Text>
             <Odometer
               value={String(rides.length)}
               height={40}
@@ -198,17 +198,17 @@ const STEPS: { icon: AppIconName; title: string; text: string }[] = [
   {
     icon: "search",
     title: "Search your route",
-    text: "Say where you're leaving from and where you're going. Rides near you come first.",
+    text: "Say where you're leaving from and where you're going. Taxis and rides near you come first.",
   },
   {
     icon: "ticket",
     title: "Book your seat",
-    text: "Compare drivers, cars and fares, then pay on PayFast's secure page.",
+    text: "See the fare and when the taxi should leave. Pay online, or reserve and pay cash at the rank.",
   },
   {
-    icon: "car",
-    title: "Ride together",
-    text: "Meet your driver at the pickup and follow the trip live on the map.",
+    icon: "taxi",
+    title: "Show your code and board",
+    text: "At the rank, show the marshal your booking code. Your seat is held until the taxi is ready to leave.",
   },
 ];
 
@@ -254,6 +254,13 @@ export function TrustCarousel({
   const styles = useHomeStyles();
   const p = usePalette();
   const cards: { icon: AppIconName; title: string; text: string; action: string; to: TrustDestination }[] = [
+    {
+      icon: "clock",
+      title: "Know before you go",
+      text: "See how full a taxi is and when it should leave, so you arrive at the rank at the right time.",
+      action: "How it works",
+      to: "/help-support",
+    },
     {
       icon: "verified",
       title: "Verified drivers",

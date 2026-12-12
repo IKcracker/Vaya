@@ -43,16 +43,21 @@ export async function cancelUnpaidBooking(email: string, publicId: string) {
       .for("update");
     if (!trip || !booking) throw new Error("BOOKING_NOT_FOUND");
     if (booking.status === "Cancelled") return { id: publicId, status: "Cancelled" };
-    if (trip.departureAt.getTime() <= Date.now() ||
-        !["Scheduled", "On schedule", "Full"].includes(trip.status) ||
-        booking.status !== "Awaiting payment" || booking.paymentStatus !== "Pending") {
+    // A taxi load leaves when the marshal sends it, so it stays open past its estimated time.
+    const tripOpen = trip.routeId
+      ? !trip.departedAt && ["Scheduled", "On schedule", "Boarding", "Full"].includes(trip.status)
+      : trip.departureAt.getTime() > Date.now() && ["Scheduled", "On schedule", "Full"].includes(trip.status);
+    const unpaidOnline = booking.status === "Awaiting payment" && booking.paymentStatus === "Pending";
+    // A seat reserved to pay cash at the rank, not yet checked in by the marshal.
+    const cashReservation = booking.status === "Reserved" && booking.paymentStatus === "Pay at rank" && !booking.checkedInAt;
+    if (!tripOpen || !(unpaidOnline || cashReservation)) {
       throw new Error("BOOKING_CANNOT_CANCEL");
     }
     const attempts = await tx.select({ id: payments.id }).from(payments)
       .where(eq(payments.bookingId, booking.id)).limit(1);
     if (attempts.length) throw new Error("BOOKING_CHECKOUT_STARTED");
 
-    await tx.update(bookings).set({ status: "Cancelled", updatedAt: new Date() })
+    await tx.update(bookings).set({ status: "Cancelled", closedReason: "Passenger", updatedAt: new Date() })
       .where(eq(bookings.id, booking.id));
     await tx.update(trips).set({
       seatsBooked: sql`greatest(0, ${trips.seatsBooked} - ${booking.seats})`,
